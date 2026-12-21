@@ -1,6 +1,7 @@
 // Our own code, first written in our fork of Follower Tactics (branch overhead-probe, commit 3c461da).
 #include "game/HelpUpRing.h"
 
+#include "core/RingFire.h"
 #include "core/RingLook.h"
 
 #include "game/Log.h"
@@ -98,12 +99,57 @@ struct Canvas
     }
 };
 
+// core/RingFire.h's canvas: textured triangles into ImGui's draw list. The
+// framework's functions are looked up once, not at every corner.
+struct FireCanvas
+{
+    Im::ImDrawList *draw;
+    static inline std::array<Im::ImTextureID, 3> textures{};
+    static inline bool tried = false;
+
+    // On the framework's own thread, where its device is at hand.
+    static bool Ready()
+    {
+        if (!tried)
+        {
+            tried = true;
+            constexpr std::array<const char *, 3> kFiles{"Data\\Textures\\FollowerHelpUp\\FireGold.dds",
+                                                         "Data\\Textures\\FollowerHelpUp\\FireRed.dds",
+                                                         "Data\\Textures\\FollowerHelpUp\\Ring.dds"};
+            for (std::size_t i = 0; i < kFiles.size(); ++i)
+            {
+                textures[i] = SKSEMenuFramework::LoadTexture(kFiles[i]);
+                if (!textures[i])
+                    log::warn("ring: {} could not be loaded -- the plain rings are drawn", kFiles[i]);
+            }
+        }
+        return textures[0] && textures[1] && textures[2];
+    }
+
+    void Triangles(RingTexture which, const std::vector<RingVertex> &corners)
+    {
+        if (corners.empty())
+            return;
+        using Corner = void (*)(Im::ImDrawList *, const Im::ImVec2, const Im::ImVec2, Im::ImU32);
+        static const auto corner = ::GetMenuFrameworkFunction<Corner>("ImDrawList_PrimVtx");
+        if (!corner)
+            return;
+        Draw::PushTextureID(draw, textures[static_cast<std::size_t>(which)]);
+        const int count = static_cast<int>(corners.size());
+        Draw::PrimReserve(draw, count, count);
+        for (const RingVertex &v : corners)
+            corner(draw, Im::ImVec2{v.x, v.y}, Im::ImVec2{v.u, v.v}, Canvas::Ink(v.colour));
+        Draw::PopTextureID(draw);
+    }
+};
+std::atomic<float> g_size{1.0f};
+
 // A ring is told its fill twice a second and grows by itself in between, for
 // no longer than this: a tick that comes late does not let it run ahead.
 constexpr float kGrowsAlone = 0.6f;
 // The ring of one who stood: whole for this long, then gone over this long.
 constexpr float kStaysWhole = 0.45f;
-constexpr float kFadesOut = 0.3f;
+constexpr float kFadesOut = 0.45f;
 
 constexpr std::size_t kSlots = 8;
 std::mutex g_lock;
@@ -215,6 +261,8 @@ void ProjectRings()
 
 void __stdcall Render()
 {
+    // Loaded ahead of the first fall, so that no fight stutters for it.
+    const bool textured = FireCanvas::Ready();
     if (!g_any.load())
         return;
     auto *ui = RE::UI::GetSingleton();
@@ -223,7 +271,7 @@ void __stdcall Render()
     const Im::ImGuiIO *io = Im::GetIO();
     const Im::ImVec2 display = io->DisplaySize;
     const float dt = std::isfinite(io->DeltaTime) ? std::clamp(io->DeltaTime, 0.0f, 0.1f) : 0.0f;
-    const float scale = std::clamp(display.y / 1080.0f, 0.65f, 2.5f);
+    const float scale = std::clamp(display.y / 1080.0f, 0.65f, 2.5f) * g_size.load();
     Im::ImDrawList *draw = Im::GetForegroundDrawList();
 
     std::lock_guard lock(g_lock);
@@ -262,7 +310,7 @@ void __stdcall Render()
             continue;
         // In over a fifth of a second, from a little smaller.
         const float in = std::clamp(ring.age / 0.2f, 0.0f, 1.0f);
-        const float radius = 24.0f * scale * (0.7f + 0.3f * in);
+        const float radius = (textured ? 34.0f : 24.0f) * scale * (0.7f + 0.3f * in);
         const float thick = 4.5f * scale;
         const Im::ImVec2 centre{ring.x * display.x, ring.y * display.y};
         const auto alpha = [in, out](float of) { return static_cast<int>(of * in * out); };
@@ -280,8 +328,19 @@ void __stdcall Render()
         look.time = ring.age;
         look.alpha = in * out;
         look.scale = scale;
-        Canvas canvas{draw};
-        DrawRing(canvas, centre.x, centre.y, radius, look);
+        if (textured)
+        {
+            // Bursting from the moment they stand; the fade is the burst's own.
+            const float burst = ring.finishing ? std::clamp(ring.leaving / (kStaysWhole + kFadesOut), 0.0f, 1.0f) : 0.0f;
+            look.alpha = in;
+            FireCanvas canvas{draw};
+            DrawRingFire(canvas, centre.x, centre.y, radius, look, burst);
+        }
+        else
+        {
+            Canvas canvas{draw};
+            DrawRing(canvas, centre.x, centre.y, radius, look);
+        }
         if (ring.red && ring.key == RingKey::None && !ring.finishing && ring.whole > 0.0f)
         {
             // The seconds left.
@@ -290,7 +349,7 @@ void __stdcall Render()
             const Im::ImVec2 size = Im::CalcTextSize(text.c_str());
             if (own > 0.0f)
             {
-                const float by = 17.0f * scale / own;
+                const float by = (textured ? 21.0f : 17.0f) * scale / own;
                 Draw::AddText(draw, Im::GetFont(), own * by,
                               Im::ImVec2{centre.x - size.x * by * 0.5f, centre.y - size.y * by * 0.5f},
                               IM_COL32(255, 235, 225, alpha(240.0f)), text.c_str());
@@ -447,6 +506,11 @@ void DressHelpUpRing(std::uint32_t targetId, bool red, float left, float whole, 
                 ring.since = 0.0f;
             }
         }
+}
+
+void SetHelpUpRingSize(float size)
+{
+    g_size.store(std::clamp(size, 0.5f, 2.5f));
 }
 
 void UndressHelpUpRing(std::uint32_t targetId)

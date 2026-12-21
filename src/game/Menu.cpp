@@ -442,6 +442,7 @@ void __stdcall RenderFalls()
         done |= SecondsSlider("Levantar a un inconsciente", "El tiempo del aro dorado está en Balance.", b.redHoldSeconds, 0.5, 30.0);
         box("Los seguidores pueden morir", "Los esenciales (de misión) nunca mueren.", b.followersDie);
         box("Caer como un cuerpo", "Apagado: el inconsciente se queda de rodillas.", b.ragdoll);
+        done |= PercentSlider("Tamaño de los aros", "", b.ringSizePercent, 50, 250);
         Im::Separator();
         const char *unit = b.woundIsPercent ? "%d%%" : "%d";
         done |= PercentSlider("Vida máxima que quita cada caída", "Se acumula.", b.woundHealth, 0, b.woundIsPercent ? 50 : 200, unit);

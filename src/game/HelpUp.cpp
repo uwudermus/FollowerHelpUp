@@ -49,6 +49,7 @@ void TakeBalance()
     const Settings &settings = CurrentSettings();
     g_style = StyleOf(settings);
     SetPairsWanted(settings.animations);
+    SetHelpUpRingSize(settings.ringSizePercent / 100.0f);
     SetHelpKeys(settings.helpKey, settings.helpButton);
     // With the stages a second fall nobody may help would be a death sentence.
     g_oncePerFight = settings.oncePerFight && !FallsOn();

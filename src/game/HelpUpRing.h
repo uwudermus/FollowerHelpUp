@@ -60,6 +60,8 @@ void FinishHelpUpRing(std::uint32_t targetId);
 // seconds left of `whole`, counting down by itself while not `waits`, and
 // burning (gold) or dying down (red) while `attended`.
 void DressHelpUpRing(std::uint32_t targetId, bool red, float left, float whole, bool waits, bool attended);
+// How large the rings are drawn; 1 is the usual.
+void SetHelpUpRingSize(float size);
 // The fall is over and they did not stand: the ring goes at once.
 void UndressHelpUpRing(std::uint32_t targetId);
 

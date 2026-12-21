@@ -75,6 +75,7 @@ struct Settings
     float faintPercent2{45.0f};   // with two,
     float faintPercent3{65.0f};   // with three or more
     bool followersDie{true};      // false: a red one lies there until the fight is over
+    float ringSizePercent{100.0f}; // 50 to 250: the ring over the fallen
     bool ragdoll{true};           // false: a red one kneels as a gold one does
 
     friend bool operator==(const Settings &, const Settings &) = default;

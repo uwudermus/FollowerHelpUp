@@ -238,6 +238,11 @@ constexpr Entry kEntries[] = {
          return Held(s.faintPercent3, v, 0.0, 100.0, why, n, "Faint3Percent");
      },
      [](const Settings &s) { return Said(s.faintPercent3); }},
+    {"Balance", "RingSizePercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.ringSizePercent, v, 50.0, 250.0, why, n, "RingSizePercent");
+     },
+     [](const Settings &s) { return Said(s.ringSizePercent); }},
     {"Balance", "DownStages",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
          return Switch(s.downStages, v, why);
@@ -388,6 +393,7 @@ void CopyStages(Settings &to, const Settings &from) noexcept
     to.faintPercent3 = from.faintPercent3;
     to.followersDie = from.followersDie;
     to.ragdoll = from.ragdoll;
+    to.ringSizePercent = from.ringSizePercent;
 }
 
 std::string WithBalance(std::string_view iniText, const Settings &settings)

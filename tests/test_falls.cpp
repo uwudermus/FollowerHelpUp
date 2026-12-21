@@ -118,6 +118,7 @@ TEST_CASE("falls: what the menu sets is kept in the balance file and read back")
     menu.faintPercent3 = 7.0f;
     menu.followersDie = false;
     menu.ragdoll = false;
+    menu.ringSizePercent = 140.0f;
     Settings kept;
     CopyBalance(kept, menu);
     REQUIRE(kept == menu);

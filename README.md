@@ -1,4 +1,12 @@
-# Follower Help Up
+# Follower Help Up + Último Aliento
+
+> **Versión modificada** (diciembre de 2026) de [Follower Help Up](https://github.com/donisiomado677/FollowerHelpUp)
+> 0.4.1, de Heppylolk66tyy, bajo la misma licencia GPL-3.0. Reemplaza al original: no instales los dos.
+>
+> Cambios: dos fases de caída (aro dorado y aro rojo de muerte), heridas acumulables que quitan vida máxima,
+> probabilidad de caer inconsciente, aros de fuego y una página nueva en el menú. Lo nuevo está en
+> `src/core/Falls.*`, `src/core/RingLook.h` y `src/game/Falls.*`.
+
 
 An SKSE plugin for Skyrim Special Edition. When a follower goes down in a fight, another follower
 runs over, takes them by the hand and pulls them back up. Followers help you up too, and you can

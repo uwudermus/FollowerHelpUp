@@ -193,6 +193,71 @@ constexpr Entry kEntries[] = {
          return Named(s.helpButton, ButtonNamed(v), why);
      },
      [](const Settings &s) { return std::string{ButtonName(s.helpButton)}; }},
+    {"Balance", "GoldSeconds",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.goldSeconds, v, 5.0, 180.0, why, n, "GoldSeconds");
+     },
+     [](const Settings &s) { return Said(s.goldSeconds); }},
+    {"Balance", "RedSeconds",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.redSeconds, v, 10.0, 300.0, why, n, "RedSeconds");
+     },
+     [](const Settings &s) { return Said(s.redSeconds); }},
+    {"Balance", "RedHoldSeconds",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.redHoldSeconds, v, 0.5, 30.0, why, n, "RedHoldSeconds");
+     },
+     [](const Settings &s) { return Said(s.redHoldSeconds); }},
+    {"Balance", "WoundHealth",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.woundHealth, v, 0.0, 200.0, why, n, "WoundHealth");
+     },
+     [](const Settings &s) { return Said(s.woundHealth); }},
+    {"Balance", "WoundHours",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.woundHours, v, 1.0, 168.0, why, n, "WoundHours");
+     },
+     [](const Settings &s) { return Said(s.woundHours); }},
+    {"Balance", "WoundCapPercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.woundCapPercent, v, 0.0, 90.0, why, n, "WoundCapPercent");
+     },
+     [](const Settings &s) { return Said(s.woundCapPercent); }},
+    {"Balance", "Faint1Percent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.faintPercent1, v, 0.0, 100.0, why, n, "Faint1Percent");
+     },
+     [](const Settings &s) { return Said(s.faintPercent1); }},
+    {"Balance", "Faint2Percent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.faintPercent2, v, 0.0, 100.0, why, n, "Faint2Percent");
+     },
+     [](const Settings &s) { return Said(s.faintPercent2); }},
+    {"Balance", "Faint3Percent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.faintPercent3, v, 0.0, 100.0, why, n, "Faint3Percent");
+     },
+     [](const Settings &s) { return Said(s.faintPercent3); }},
+    {"Balance", "DownStages",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
+         return Switch(s.downStages, v, why);
+     },
+     [](const Settings &s) { return std::string{s.downStages ? "true" : "false"}; }},
+    {"Balance", "WoundIsPercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
+         return Switch(s.woundIsPercent, v, why);
+     },
+     [](const Settings &s) { return std::string{s.woundIsPercent ? "true" : "false"}; }},
+    {"Balance", "FollowersDie",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
+         return Switch(s.followersDie, v, why);
+     },
+     [](const Settings &s) { return std::string{s.followersDie ? "true" : "false"}; }},
+    {"Balance", "Ragdoll",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
+         return Switch(s.ragdoll, v, why);
+     },
+     [](const Settings &s) { return std::string{s.ragdoll ? "true" : "false"}; }},
 };
 
 // The section's name as the table spells it, or nothing for one it does not
@@ -305,6 +370,24 @@ void CopyBalance(Settings &to, const Settings &from) noexcept
     to.animations = from.animations;
     to.helpKey = from.helpKey;
     to.helpButton = from.helpButton;
+    CopyStages(to, from);
+}
+
+void CopyStages(Settings &to, const Settings &from) noexcept
+{
+    to.downStages = from.downStages;
+    to.goldSeconds = from.goldSeconds;
+    to.redSeconds = from.redSeconds;
+    to.redHoldSeconds = from.redHoldSeconds;
+    to.woundHealth = from.woundHealth;
+    to.woundIsPercent = from.woundIsPercent;
+    to.woundHours = from.woundHours;
+    to.woundCapPercent = from.woundCapPercent;
+    to.faintPercent1 = from.faintPercent1;
+    to.faintPercent2 = from.faintPercent2;
+    to.faintPercent3 = from.faintPercent3;
+    to.followersDie = from.followersDie;
+    to.ragdoll = from.ragdoll;
 }
 
 std::string WithBalance(std::string_view iniText, const Settings &settings)

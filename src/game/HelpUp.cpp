@@ -7,6 +7,7 @@
 #include "core/HelpUp.h"
 #include "game/Acheron.h"
 #include "game/CombatArea.h"
+#include "game/Falls.h"
 #include "game/FoeTurn.h"
 #include "game/Glow.h"
 #include "game/HelpKey.h"
@@ -49,7 +50,8 @@ void TakeBalance()
     g_style = StyleOf(settings);
     SetPairsWanted(settings.animations);
     SetHelpKeys(settings.helpKey, settings.helpButton);
-    g_oncePerFight = settings.oncePerFight;
+    // With the stages a second fall nobody may help would be a death sentence.
+    g_oncePerFight = settings.oncePerFight && !FallsOn();
     g_balancePending = false;
     log::info("balance: {:.1f} s by the fallen, raised to {:.0f}% health, costs {:.0f}% stamina, cover {:.0f}%, "
               "lets go under {:.0f}% health, rests {:.1f} s, {}; the fallen player waits {:.0f} s; animations {}",
@@ -65,6 +67,18 @@ void TakeBalance()
 // were raised in is over, and they may be raised once again in the next.
 // A blink out of combat (a menu, between targets) is not the end of it.
 constexpr double kFightOverAfter = 5.0;
+
+// One unconscious takes longer to bring round.
+HelpUpStyle StyleFor(std::uint32_t targetId)
+{
+    HelpUpStyle style = g_style;
+    if (Unconscious(targetId))
+    {
+        style.holdSeconds = CurrentSettings().redHoldSeconds;
+        style.maxSeconds = (std::max)(style.maxSeconds, 3.0 * style.holdSeconds);
+    }
+    return style;
+}
 
 struct Attempt
 {
@@ -260,6 +274,9 @@ bool BleedingOut(RE::Actor *actor)
 {
     if (actor && actor->IsPlayerRef() && PlayerDown())
         return true;
+    // Unconscious by us: down whatever the engine calls it (game/Falls.h).
+    if (actor && Unconscious(actor->GetFormID()))
+        return true;
     // Acheron's defeated, the player and followers alike, lie in its own animation.
     if (AcheronDefeated(actor))
         return true;
@@ -403,13 +420,14 @@ void PresentHelpUpBegin(RE::Actor *target)
 }
 void PresentHelpUpProgress(const Attempt &attempt, double now)
 {
-    float progress = HelpUpProgress(attempt.state, now, g_style);
-    float rate = HelpUpFillRate(attempt.state, g_style);
+    const HelpUpStyle style = StyleFor(attempt.targetId);
+    float progress = HelpUpProgress(attempt.state, now, style);
+    float rate = HelpUpFillRate(attempt.state, style);
     for (const Attempt &other : g_attempts)
         if (&other != &attempt && other.targetId == attempt.targetId && !other.over && !other.raised)
         {
-            progress = (std::max)(progress, HelpUpProgress(other.state, now, g_style));
-            rate = (std::max)(rate, HelpUpFillRate(other.state, g_style));
+            progress = (std::max)(progress, HelpUpProgress(other.state, now, style));
+            rate = (std::max)(rate, HelpUpFillRate(other.state, style));
         }
     UpdateHelpUpRing(attempt.targetId, progress, rate);
 }
@@ -428,7 +446,8 @@ void PresentHelpUpEnd(const Attempt &attempt, bool stood)
     const bool others = std::ranges::any_of(g_attempts, [&](const Attempt &a) {
         return &a != &attempt && a.targetId == attempt.targetId && !a.over;
     });
-    if (!others)
+    // The ring of a fall is there with nobody by them too.
+    if (!others && !InFall(attempt.targetId))
         HideHelpUpRing(attempt.targetId);
 }
 
@@ -523,6 +542,8 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
         const bool shadow = target->IsPlayerRef() && ShadowOfSkyrimHolds(); // before health changes it
         paid.health = RaiseAmount(health.current, health.max, paid.threshold, g_style.raiseHealth);
         paid.daymoylLifted = LiftDaymoylHold(target);
+        const bool ours = InFall(target->GetFormID());
+        LetFallGo(target);
         // The own fall holds the player down; the raise is ours to give.
         if (target->IsPlayerRef())
             ReleaseOwnFallHold(health.current + paid.health);
@@ -547,7 +568,10 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
             paid.stood = true;
         }
         else
-            paid.stood = !BleedingOut(target);
+            paid.stood = ours ? !(target->AsActorState() && target->AsActorState()->IsBleedingOut())
+                              : !BleedingOut(target);
+        if (ours && paid.stood)
+            NoteFallStood(target->GetFormID());
     }
     if (helper && paid.stood)
     {
@@ -884,6 +908,9 @@ bool KeyShown()
 }
 bool WaitsForPair(RE::Actor *fallen, RE::Actor *helper)
 {
+    // The clips are for one kneeling.
+    if (fallen && Unconscious(fallen->GetFormID()))
+        return false;
     const bool player = helper && helper->IsPlayerRef();
     if (player && (!HelpUpRingsDrawn() || (PlayerTakenUp(helper) && !InOurPair(helper->GetFormID()))))
         return false;
@@ -978,7 +1005,7 @@ bool Step(Attempt &attempt, double now)
     seen.helperHealthShare = health.max > 0.0f ? health.current / health.max : 1.0f;
 
     const double heldBefore = attempt.state.held;
-    HelpUpEnd end = AdvanceHelpUp(attempt.state, seen, now, g_style);
+    HelpUpEnd end = AdvanceHelpUp(attempt.state, seen, now, StyleFor(attempt.targetId));
     // The ring was full and only the animation was waited for: raised plainly
     // whatever became of the helper (the user, 2026-12-19).
     if (FullRingRaises(attempt.state, seen, end))
@@ -1133,7 +1160,7 @@ bool Begin(RE::Actor *helper, RE::Actor *target, float distance, double now, boo
     attempt.targetId = target->GetFormID();
     attempt.lastDistance = distance;
     DownSince *fall = FallOf(attempt.targetId);
-    attempt.state = BeginHelpUp(now, g_style, distance, /*run*/ true, kApproachMaxSeconds, fall ? fall->held : 0.0);
+    attempt.state = BeginHelpUp(now, StyleFor(attempt.targetId), distance, /*run*/ true, kApproachMaxSeconds, fall ? fall->held : 0.0);
     // The area first (the user, 2026-12-18). The order is given
     // at once only when no area can be put on them, and kept for one still
     // under it from a run given up (its rest is spent on the way).
@@ -1233,7 +1260,7 @@ void CallOffForThePlayer(double now, const std::vector<RE::Actor *> &down, const
         one.id = attempt.helperId;
         one.distanceToPlayer = playerIndex < free.distanceTo.size() ? free.distanceTo[playerIndex] : 0.0f;
         one.holdLeft = attempt.state.walking ? std::numeric_limits<double>::infinity()
-                                             : g_style.holdSeconds - attempt.state.held;
+                                             : StyleFor(attempt.targetId).holdSeconds - attempt.state.held;
         one.ifFree = WhyNoHelp(free, playerIndex, at->id, g_style.reach, true);
         busy.push_back(one);
     }
@@ -1589,6 +1616,18 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         fall.held = fall.heldNext;
     TickGlows(now);
     const bool anyoneDown = ChooseAndBegin(now, followers);
+    FallsLook falls;
+    falls.now = now;
+    falls.partyFighting = partyFighting;
+    falls.bleeding = [](RE::Actor *a) { return BleedingOut(a); };
+    falls.attended = [](std::uint32_t id) { return HelperBy(id); };
+    falls.raise = [now](RE::Actor *a) {
+        const Paid paid = RaiseUp(nullptr, a);
+        if (paid.stood)
+            NoteStoodUp(a->GetFormID(), now);
+        return paid.stood;
+    };
+    StepFalls(falls, followers);
     // The player's own fall (game/OwnFall.h): its wait, and a fight won
     // while they lay there stands them up as a helper would, unpaid.
     // A follower's healing spell on the player down by the own fall: the
@@ -1656,7 +1695,7 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
     }
     SweepRunOrders(player, now);
     return anyoneDown || !g_attempts.empty() || !g_rests.empty() || !g_raised.empty() || RunOrderCount() > 0 ||
-           !g_sentBack.empty() || KeepingFallen();
+           !g_sentBack.empty() || KeepingFallen() || FallsBusy();
 }
 
 void EndAllHelpUps(const char *why)

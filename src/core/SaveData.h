@@ -10,6 +10,7 @@
 // record at all.
 
 #include "core/Distances.h"
+#include "core/Falls.h"
 
 #include <cstdint>
 #include <span>
@@ -38,6 +39,10 @@ inline constexpr std::uint32_t kSaveBlock = FourCC("FHUP");
 // ignore does.
 inline constexpr std::uint32_t kRunDistancesTag = FourCC("DIST");
 inline constexpr std::uint32_t kRunDistancesVersion = 1;
+// The wounds of the followers (core/Falls.h). The original Follower Help Up
+// does not know the letters and carries the record untouched.
+inline constexpr std::uint32_t kWoundsTag = FourCC("WOND");
+inline constexpr std::uint32_t kWoundsVersion = 1;
 
 // The most a record of ours may be. It is a few hundred bytes of JSON; one
 // in the megabytes is not ours to read.
@@ -71,6 +76,7 @@ struct SaveRecord
 struct LoadedSave
 {
     Distances distances;
+    Wounds wounds;
     std::vector<SaveRecord> carried;
     std::vector<std::string> warnings;
 };
@@ -78,6 +84,7 @@ struct LoadedSave
 
 // The records a save is written from: the distances as they are now, if
 // there are any, then what was carried, as it came.
-[[nodiscard]] std::vector<SaveRecord> WriteSave(const Distances &distances, std::span<const SaveRecord> carried);
+[[nodiscard]] std::vector<SaveRecord> WriteSave(const Distances &distances, std::span<const SaveRecord> carried,
+                                                const Wounds &wounds = {});
 
 } // namespace fhu

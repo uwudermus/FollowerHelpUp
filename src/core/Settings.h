@@ -62,6 +62,21 @@ struct Settings
     int helpKey{KeyNamed("X")};
     int helpButton{ButtonNamed("A")};
 
+    // Ultimo Aliento (core/Falls.h): the two stages of a follower's fall.
+    bool downStages{true};
+    double goldSeconds{30.0};     // 5 to 180: kneeling with nobody by them, then red
+    double redSeconds{60.0};      // 10 to 300: unconscious with nobody by them, then dead
+    double redHoldSeconds{10.0};  // 0.5 to 30: time by one unconscious
+    float woundHealth{25.0f};     // 0 to 200: maximum health each fall takes
+    bool woundIsPercent{false};   // the same in percent instead of points
+    double woundHours{12.0};      // 1 to 168: hours of the game's time it lasts
+    float woundCapPercent{50.0f}; // 0 to 90: all of them together take no more
+    float faintPercent1{25.0f};   // 0 to 100: red at once with one wound,
+    float faintPercent2{45.0f};   // with two,
+    float faintPercent3{65.0f};   // with three or more
+    bool followersDie{true};      // false: a red one lies there until the fight is over
+    bool ragdoll{true};           // false: a red one kneels as a gold one does
+
     friend bool operator==(const Settings &, const Settings &) = default;
 };
 
@@ -92,5 +107,7 @@ struct Settings
 
 // `from`'s [Balance] put into `to`; the rest of `to` stays.
 void CopyBalance(Settings &to, const Settings &from) noexcept;
+// Of those, the two stages of a fall alone (core/Falls.h).
+void CopyStages(Settings &to, const Settings &from) noexcept;
 
 } // namespace fhu

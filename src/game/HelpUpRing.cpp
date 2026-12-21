@@ -1,6 +1,8 @@
 // Our own code, first written in our fork of Follower Tactics (branch overhead-probe, commit 3c461da).
 #include "game/HelpUpRing.h"
 
+#include "core/RingLook.h"
+
 #include "game/Log.h"
 
 #include <SKSEMenuFramework.h>
@@ -62,6 +64,38 @@ struct Ring
     RingKey key{RingKey::None};
     std::string_view keyName;
     float keyLit{0.0f};
+    // The ring of a fall (DressHelpUpRing).
+    bool red{false};
+    bool attended{false};
+    bool waits{true};
+    float left{0.0f};
+    float whole{0.0f};
+    float lit{0.0f}; // `attended`, eased
+};
+
+// core/RingLook.h's canvas on ImGui's draw list.
+struct Canvas
+{
+    Im::ImDrawList *draw;
+    static Im::ImU32 Ink(const Rgba &c)
+    {
+        const auto of = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 255.0f)); };
+        return IM_COL32(of(c.r), of(c.g), of(c.b), of(c.a));
+    }
+    void Circle(float x, float y, float r, const Rgba &c, float thick)
+    {
+        Draw::AddCircle(draw, Im::ImVec2{x, y}, r, Ink(c), 48, thick);
+    }
+    void Disc(float x, float y, float r, const Rgba &c) { Draw::AddCircleFilled(draw, Im::ImVec2{x, y}, r, Ink(c), 8); }
+    void Arc(float x, float y, float r, float from, float to, const Rgba &c, float thick)
+    {
+        Draw::PathArcTo(draw, Im::ImVec2{x, y}, r, from, to, 48);
+        Draw::PathStroke(draw, Ink(c), 0, thick);
+    }
+    void Triangle(float ax, float ay, float bx, float by, float cx, float cy, const Rgba &c)
+    {
+        Draw::AddTriangleFilled(draw, Im::ImVec2{ax, ay}, Im::ImVec2{bx, by}, Im::ImVec2{cx, cy}, Ink(c));
+    }
 };
 
 // A ring is told its fill twice a second and grows by itself in between, for
@@ -100,6 +134,20 @@ RE::NiPoint3 PointOver(RE::Actor *actor)
     RE::NiPoint3 point = actor->GetPosition();
     point.z += kAbove;
     return point;
+}
+
+// Over the body of one unconscious: where the ragdoll lies, not where the
+// actor stood.
+RE::NiPoint3 PointOverBody(RE::Actor *actor)
+{
+    if (auto *root = actor->Get3D())
+        if (auto *spine = root->GetObjectByName("NPC Spine2 [Spn2]"))
+        {
+            RE::NiPoint3 point = spine->world.translate;
+            point.z += 60.0f;
+            return point;
+        }
+    return PointOver(actor);
 }
 
 // Whether the fallen has left the place the ring hangs over.
@@ -143,7 +191,15 @@ void ProjectRings()
         if (!camera)
             continue;
         // Pushed away from the place, or a ragdoll: hung over them again.
-        if (const auto target = ring.target.get(); target && Strayed(ring.at, target.get()))
+        if (const auto target = ring.target.get(); target && ring.red && !ring.finishing)
+        {
+            // Eased, so that a body still rolling does not shake the ring.
+            const RE::NiPoint3 to = PointOverBody(target.get());
+            ring.at.x += (to.x - ring.at.x) * 0.15f;
+            ring.at.y += (to.y - ring.at.y) * 0.15f;
+            ring.at.z += (to.z - ring.at.z) * 0.15f;
+        }
+        else if (target && Strayed(ring.at, target.get()))
             ring.at = PointOver(target.get());
         float x = 0.0f, y = 0.0f, z = 0.0f;
         if (RE::NiCamera::WorldPtToScreenPt3(camera->GetRuntimeData().worldToCam, camera->GetRuntimeData2().port,
@@ -206,18 +262,39 @@ void __stdcall Render()
             continue;
         // In over a fifth of a second, from a little smaller.
         const float in = std::clamp(ring.age / 0.2f, 0.0f, 1.0f);
-        const float radius = 20.0f * scale * (0.7f + 0.3f * in);
+        const float radius = 24.0f * scale * (0.7f + 0.3f * in);
         const float thick = 4.5f * scale;
         const Im::ImVec2 centre{ring.x * display.x, ring.y * display.y};
         const auto alpha = [in, out](float of) { return static_cast<int>(of * in * out); };
-        Draw::AddCircle(draw, centre, radius, IM_COL32(0, 0, 0, alpha(120.0f)), 48, thick + 2.5f * scale);
-        Draw::AddCircle(draw, centre, radius, IM_COL32(255, 255, 255, alpha(70.0f)), 48, thick);
-        const float fill = std::clamp(ring.drawn, 0.0f, 1.0f);
-        if (fill > 0.005f)
+        // The time left runs on between two tellings, no longer than a late tick.
+        if (!ring.waits && ring.since < kGrowsAlone)
+            ring.left = (std::max)(0.0f, ring.left - dt);
+        // One of no fall of ours (the player) burns while it fills.
+        const bool burns = ring.whole > 0.0f ? ring.attended : ring.rate > 0.0f;
+        ring.lit += ((burns || ring.finishing ? 1.0f : 0.0f) - ring.lit) * (std::min)(1.0f, dt * 6.0f);
+        RingLook look;
+        look.red = ring.red;
+        look.fill = ring.drawn;
+        look.left = ring.whole > 0.0f ? ring.left / ring.whole : 1.0f;
+        look.attended = ring.lit;
+        look.time = ring.age;
+        look.alpha = in * out;
+        look.scale = scale;
+        Canvas canvas{draw};
+        DrawRing(canvas, centre.x, centre.y, radius, look);
+        if (ring.red && ring.key == RingKey::None && !ring.finishing && ring.whole > 0.0f)
         {
-            const float from = -std::numbers::pi_v<float> / 2.0f;
-            Draw::PathArcTo(draw, centre, radius, from, from + 2.0f * std::numbers::pi_v<float> * fill, 48);
-            Draw::PathStroke(draw, IM_COL32(240, 214, 150, alpha(235.0f)), 0, thick);
+            // The seconds left.
+            const std::string text = std::to_string(static_cast<int>(std::ceil(ring.left)));
+            const float own = Im::GetFontSize();
+            const Im::ImVec2 size = Im::CalcTextSize(text.c_str());
+            if (own > 0.0f)
+            {
+                const float by = 17.0f * scale / own;
+                Draw::AddText(draw, Im::GetFont(), own * by,
+                              Im::ImVec2{centre.x - size.x * by * 0.5f, centre.y - size.y * by * 0.5f},
+                              IM_COL32(255, 235, 225, alpha(240.0f)), text.c_str());
+            }
         }
         if (ring.key == RingKey::None || ring.finishing || ring.keyName.empty())
             continue;
@@ -347,6 +424,34 @@ void FinishHelpUpRing(std::uint32_t targetId)
             ring.finishing = true;
             ring.leaving = 0.0f;
         }
+}
+
+void DressHelpUpRing(std::uint32_t targetId, bool red, float left, float whole, bool waits, bool attended)
+{
+    std::lock_guard lock(g_lock);
+    for (Ring &ring : g_rings)
+        if (ring.targetId == targetId && targetId != 0 && !ring.finishing)
+        {
+            // Turned red: the longer rescue has more to fill.
+            if (red && !ring.red)
+                ring.drawn = 0.0f;
+            ring.red = red;
+            ring.left = left;
+            ring.whole = whole;
+            ring.waits = waits;
+            ring.attended = attended;
+            // Nobody by them: nothing grows, and this is the last telling.
+            if (!attended)
+            {
+                ring.rate = 0.0f;
+                ring.since = 0.0f;
+            }
+        }
+}
+
+void UndressHelpUpRing(std::uint32_t targetId)
+{
+    HideHelpUpRing(targetId);
 }
 
 void HideHelpUpRing(std::uint32_t targetId)

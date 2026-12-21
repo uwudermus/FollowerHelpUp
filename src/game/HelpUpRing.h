@@ -56,6 +56,13 @@ void EmptyHelpUpRing(std::uint32_t targetId);
 // itself.
 void FinishHelpUpRing(std::uint32_t targetId);
 
+// Ultimo Aliento (game/Falls.h): the ring of a fall, gold or red, with the
+// seconds left of `whole`, counting down by itself while not `waits`, and
+// burning (gold) or dying down (red) while `attended`.
+void DressHelpUpRing(std::uint32_t targetId, bool red, float left, float whole, bool waits, bool attended);
+// The fall is over and they did not stand: the ring goes at once.
+void UndressHelpUpRing(std::uint32_t targetId);
+
 // Nobody is helping them any more and they are still down: the ring goes
 // at once. One that is closing is left to go by itself.
 void HideHelpUpRing(std::uint32_t targetId);

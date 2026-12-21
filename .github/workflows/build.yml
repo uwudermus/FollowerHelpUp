@@ -1,0 +1,34 @@
+name: Compilar
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Cabecera de SKSE Menu Framework
+        shell: pwsh
+        run: Invoke-WebRequest "https://raw.githubusercontent.com/QTR-Modding/SKSE-Menu-Framework-3/a63fb6c8e40cd12e9f835c731db8703f84a5c564/include/SKSEMenuFramework.h" -OutFile extern/SKSEMenuFramework/SKSEMenuFramework.h
+      - name: vcpkg
+        shell: pwsh
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg C:\vcpkg
+          C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+          "VCPKG_ROOT=C:\vcpkg" >> $env:GITHUB_ENV
+      - name: Compilar y probar
+        shell: pwsh
+        run: .\tools\build.ps1 -Preset plugin -Test
+      - name: Empaquetar
+        shell: pwsh
+        run: .\tools\package.ps1 -Name UltimoAliento-0.1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UltimoAliento-0.1
+          path: build/package
+          if-no-files-found: error

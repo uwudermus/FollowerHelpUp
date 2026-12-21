@@ -2,6 +2,7 @@
 
 #include "core/SaveData.h"
 #include "game/CombatArea.h"
+#include "game/Falls.h"
 #include "game/HelpUp.h"
 #include "game/Log.h"
 #include "game/State.h"
@@ -65,7 +66,7 @@ namespace
 void WriteOurBlock(SKSE::SerializationInterface *save)
 {
     const auto lock = LockState();
-    const std::vector<SaveRecord> records = WriteSave(CurrentDistances(), CarriedRecords());
+    const std::vector<SaveRecord> records = WriteSave(CurrentDistances(), CarriedRecords(), CurrentWounds());
     const auto lost = std::ranges::count_if(records, [save](const SaveRecord &record) { return !Put(*save, record); });
     if (lost != 0)
         log::error("save: {} record(s) could not be written", lost);
@@ -83,6 +84,7 @@ void ReadOurBlock(SKSE::SerializationInterface *save)
         log::warn("save: {}", warning);
     CurrentDistances() = std::move(loaded.distances);
     CarriedRecords() = std::move(loaded.carried);
+    CurrentWounds() = std::move(loaded.wounds);
     log::info("save: run distances for {} follower(s), {} carried", CurrentDistances().Entries().size(),
               CarriedRecords().size());
 }
@@ -98,6 +100,7 @@ void LeaveGame(SKSE::SerializationInterface *)
     ResetState();
     ForgetAreas();
     ResetHelpUps();
+    ResetFalls();
     ResetTick();
 }
 

@@ -3,6 +3,7 @@
 #include "core/Distances.h"
 #include "core/Keys.h"
 #include "core/OwnFall.h"
+#include "game/Falls.h"
 #include "game/Glow.h"
 #include "game/HelpUp.h"
 #include "game/HelpUpPair.h"
@@ -291,12 +292,13 @@ Settings g_balanceEdit;
 bool g_balanceDirty = false;
 
 // A slider of whole percents. True once it is let go after a change.
-bool PercentSlider(const char *label, const char *note, float &value, int least, int most)
+bool PercentSlider(const char *label, const char *note, float &value, int least, int most,
+                   const char *format = "%d%%")
 {
     int whole = static_cast<int>(std::lround(value));
     Im::PushID(label);
     Im::SetNextItemWidth(Im::GetFontSize() * 14.0f);
-    if (Im::SliderInt("##percent", &whole, least, most, "%d%%",
+    if (Im::SliderInt("##percent", &whole, least, most, format,
                       Im::ImGuiSliderFlags_AlwaysClamp | Im::ImGuiSliderFlags_NoInput) &&
         static_cast<float>(whole) != value)
     {
@@ -313,11 +315,12 @@ bool PercentSlider(const char *label, const char *note, float &value, int least,
 
 // A slider of seconds, in halves or (`whole`) in whole seconds. True once it
 // is let go after a change.
-bool SecondsSlider(const char *label, const char *note, double &value, double least, double most, bool whole = false)
+bool SecondsSlider(const char *label, const char *note, double &value, double least, double most, bool whole = false,
+                   const char *unit = "s")
 {
     const double per = whole ? 1.0 : 2.0;
     int stop = static_cast<int>(std::lround(value * per));
-    const std::string shown = whole ? fmt::format("{} s", stop) : fmt::format("{:.1f} s", stop / per);
+    const std::string shown = whole ? fmt::format("{} {}", stop, unit) : fmt::format("{:.1f} {}", stop / per, unit);
     Im::PushID(label);
     Im::SetNextItemWidth(Im::GetFontSize() * 14.0f);
     if (Im::SliderInt("##seconds", &stop, static_cast<int>(std::lround(least * per)),
@@ -387,6 +390,7 @@ void __stdcall RenderBalance()
         defaults.animations = b.animations;
         defaults.helpKey = b.helpKey;
         defaults.helpButton = b.helpButton;
+        CopyStages(defaults, b);
         CopyBalance(b, defaults);
         g_balanceDirty = true;
         done = true;
@@ -405,6 +409,71 @@ void __stdcall RenderBalance()
     }
 }
 
+// Ultimo Aliento (core/Falls.h): every number of the two stages.
+void __stdcall RenderFalls()
+{
+    RouseTick();
+    const auto lock = LockState();
+    if (!CurrentSettings().enabled)
+    {
+        ModOff();
+        return;
+    }
+    if (OtherDeathTimer())
+    {
+        Im::TextWrapped("%s", "Death Timer está instalado: desactívalo para usar las dos fases.");
+        return;
+    }
+    if (!g_balanceDirty)
+        g_balanceEdit = CurrentSettings();
+    Settings &b = g_balanceEdit;
+    bool done = false;
+    const auto box = [&done](const char *label, const char *note, bool &value) {
+        if (Im::Checkbox(label, &value))
+            done = g_balanceDirty = true;
+        Note(note);
+    };
+    box("Dos fases de caída", "Apagado: funciona como el Follower Help Up original.", b.downStages);
+    if (b.downStages)
+    {
+        Im::Separator();
+        done |= SecondsSlider("Aro dorado", "Tiempo sin ayuda antes de quedar inconsciente.", b.goldSeconds, 5.0, 180.0, true);
+        done |= SecondsSlider("Aro rojo", "Tiempo sin ayuda antes de morir. Se pausa mientras lo atienden.", b.redSeconds, 10.0, 300.0, true);
+        done |= SecondsSlider("Levantar a un inconsciente", "El tiempo del aro dorado está en Balance.", b.redHoldSeconds, 0.5, 30.0);
+        box("Los seguidores pueden morir", "Los esenciales (de misión) nunca mueren.", b.followersDie);
+        box("Caer como un cuerpo", "Apagado: el inconsciente se queda de rodillas.", b.ragdoll);
+        Im::Separator();
+        const char *unit = b.woundIsPercent ? "%d%%" : "%d";
+        done |= PercentSlider("Vida máxima que quita cada caída", "Se acumula.", b.woundHealth, 0, b.woundIsPercent ? 50 : 200, unit);
+        box("En porcentaje", "Apagado: puntos de vida.", b.woundIsPercent);
+        done |= PercentSlider("Límite de vida perdida", "Entre todas las heridas.", b.woundCapPercent, 0, 90);
+        double hours = b.woundHours;
+        done |= SecondsSlider("Duración de cada herida", "Horas del juego.", hours, 1.0, 168.0, true, "h");
+        b.woundHours = hours;
+        Im::Separator();
+        Note("Probabilidad de caer inconsciente de golpe:");
+        done |= PercentSlider("Con 1 herida", "", b.faintPercent1, 0, 100);
+        done |= PercentSlider("Con 2 heridas", "", b.faintPercent2, 0, 100);
+        done |= PercentSlider("Con 3 o más", "", b.faintPercent3, 0, 100);
+        Im::Separator();
+        const double hoursNow = GameHours();
+        for (const RosterRow &row : Roster())
+            if (const int wounds = CurrentWounds().Count(row.key); wounds > 0)
+                Im::TextUnformatted(fmt::format("{}: {} herida(s), la próxima sana en {:.0f} h", row.name, wounds,
+                                                std::ceil(CurrentWounds().NextHeals(row.key, hoursNow)))
+                                        .c_str());
+            else
+                Im::TextUnformatted(fmt::format("{}: sin heridas", row.name).c_str());
+    }
+    if (done && g_balanceDirty)
+    {
+        g_balanceDirty = false;
+        const bool wrote = SaveBalance(b);
+        ApplyBalance();
+        log::info("menu: the stages changed{}", wrote ? "" : " (NOT written to FollowerHelpUp_Balance.ini)");
+    }
+}
+
 } // namespace
 
 void InstallMenu()
@@ -418,6 +487,7 @@ void InstallMenu()
     }
     SKSEMenuFramework::SetSection("Follower Help Up");
     SKSEMenuFramework::AddSectionItem("Settings", Render);
+    SKSEMenuFramework::AddSectionItem("Último Aliento", RenderFalls);
     SKSEMenuFramework::AddSectionItem("Balance", RenderBalance);
     SKSEMenuFramework::AddSectionItem("Animations", RenderAnimations);
     SKSEMenuFramework::AddSectionItem("Compatibility", RenderCompatibility);

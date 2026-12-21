@@ -6,6 +6,7 @@
 
 #include "core/Version.h"
 #include "game/CombatArea.h"
+#include "game/Falls.h"
 #include "game/FoeTurn.h"
 #include "game/Glow.h"
 #include "game/HelpKey.h"
@@ -55,6 +56,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
     case SKSE::MessagingInterface::kSaveGame:
     {
         const auto lock = fhu::game::LockState();
+        fhu::game::FallsBeforeSave();
         fhu::game::OrphanAllAreas();
         // No order of ours in a save: the next look gives it back.
         fhu::game::EndAllRunOrders("a save");
@@ -72,6 +74,8 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
     {
         const auto lock = fhu::game::LockState();
         fhu::game::EndAllHelpUps("loading");
+        // Given back now: a load that fails leaves this game as it was.
+        fhu::game::FallsBeforeSave();
         fhu::game::EndAllRunOrders("loading");
         fhu::game::ReleaseAllRunnerStyles();
         fhu::game::EndAllRunClear();
@@ -135,6 +139,7 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse)
     SKSE::Init(skse, {.log = false});
 
     fhu::log::info("{} {} loaded (game {})", fhu::kModName, fhu::Version(), skse->RuntimeVersion().string("."));
+    fhu::log::info("with Ultimo Aliento 0.1: two stages of a fall, wounds, fire rings");
     fhu::game::LoadSettings();
 
     // The run distances live in the co-save: SKSE is told now, before any

@@ -14,7 +14,7 @@ jobs:
           submodules: recursive
       - name: Cabecera de SKSE Menu Framework
         shell: pwsh
-        run: Invoke-WebRequest "https://raw.githubusercontent.com/QTR-Modding/SKSE-Menu-Framework-3/a63fb6c8e40cd12e9f835c731db8703f84a5c564/include/SKSEMenuFramework.h" -OutFile extern/SKSEMenuFramework/SKSEMenuFramework.h
+        run: Invoke-WebRequest "https://raw.githubusercontent.com/QTR-Modding/SKSE-Menu-Framework-3/a63fb6c8e40cd12e9f835c731db8703f84a5c564/resources/SKSEMenuFramework.h" -OutFile extern/SKSEMenuFramework/SKSEMenuFramework.h
       - name: vcpkg
         shell: pwsh
         run: |

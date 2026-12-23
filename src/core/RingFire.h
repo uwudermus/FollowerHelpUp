@@ -179,8 +179,10 @@ void DrawRingFire(Canvas &canvas, float cx, float cy, float radius, const RingLo
         Sector(under, kGoldEmber, cx, cy, r, fill, {255, 255, 255, a * (0.55f + 0.45f * on)});
         if (on > 0.01f)
         {
-            Fire(fire, cx, cy, r, 0.55f + 0.6f * on, 1.0f, look.time, {255, 255, 255, a * on * gone});
-            Embers(over, cx, cy, r, 1.0f, look.time, on * gone, 16, {255, 205, 105, a}, {255, 110, 20, a});
+            // Growing with the rescue: along what is filled, and taller as it fills.
+            const float grow = 0.15f + 0.85f * fill;
+            Fire(fire, cx, cy, r, 0.3f + 0.9f * fill, (std::max)(0.08f, fill), look.time, {255, 255, 255, a * on * gone * grow});
+            Embers(over, cx, cy, r, (std::max)(0.08f, fill), look.time, on * gone * (0.3f + 0.7f * fill), 16, {255, 205, 105, a}, {255, 110, 20, a});
             for (int i = 0; i < 6; ++i)
             {
                 const float turns = look.time / (0.7f + 0.5f * Hash(i + 60)) + Hash(i + 70);
@@ -215,8 +217,11 @@ void DrawRingFire(Canvas &canvas, float cx, float cy, float radius, const RingLo
         Sector(under, kRedEmber, cx, cy, r, left, {255, 255, 255, a * (0.4f + 0.6f * alive) * (0.85f + 0.15f * flicker) * gone});
         if (left > 0.01f && alive > 0.02f)
         {
-            Fire(fire, cx, cy, r, (0.5f + 0.7f * alive) * (1.0f + 0.2f * hurry), left, look.time, {255, 255, 255, a * alive * gone});
-            Embers(over, cx, cy, r, left, look.time, alive * gone, 13, {255, 120, 45, a}, {190, 14, 4, a});
+            // Dying down as the time runs out, and as the rescue comes along.
+            const float strength = alive * (0.25f + 0.75f * left);
+            Fire(fire, cx, cy, r, (0.3f + 0.9f * left) * (0.55f + 0.45f * alive) * (1.0f + 0.2f * hurry), left, look.time,
+                 {255, 255, 255, a * strength * gone});
+            Embers(over, cx, cy, r, left, look.time, alive * gone * (0.3f + 0.7f * left), 13, {255, 120, 45, a}, {190, 14, 4, a});
         }
         // The rescue: a gold ember inside the band.
         Sector(over, kGoldEmber, cx, cy, r * 0.79f, fill, {255, 255, 255, a});

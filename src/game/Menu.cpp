@@ -443,6 +443,16 @@ void __stdcall RenderFalls()
         box("Los seguidores pueden morir", "Los esenciales (de misión) nunca mueren.", b.followersDie);
         box("Caer como un cuerpo", "Apagado: el inconsciente se queda de rodillas.", b.ragdoll);
         done |= PercentSlider("Tamaño de los aros", "", b.ringSizePercent, 50, 250);
+        box("Levantar manteniendo la tecla", "Estilo Left 4 Dead: si sueltas, se pausa. Apagado: como el original.", b.holdToHelp);
+        Im::Separator();
+        Note("Cuando no ves al caído, su aro va a una esquina:");
+        static const char *const kCorners[] = {"Arriba a la izquierda", "Arriba a la derecha", "Abajo a la izquierda",
+                                               "Abajo a la derecha"};
+        if (Im::Combo("Esquina", &b.dockCorner, kCorners, 4))
+            done = g_balanceDirty = true;
+        done |= PercentSlider("Distancia al borde lateral", "", b.dockXPercent, 0, 40);
+        done |= PercentSlider("Distancia al borde superior o inferior", "", b.dockYPercent, 0, 60);
+        done |= PercentSlider("Tamaño en la esquina", "", b.dockSizePercent, 40, 150);
         Im::Separator();
         const char *unit = b.woundIsPercent ? "%d%%" : "%d";
         done |= PercentSlider("Vida máxima que quita cada caída", "Se acumula.", b.woundHealth, 0, b.woundIsPercent ? 50 : 200, unit);

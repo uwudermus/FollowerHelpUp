@@ -238,6 +238,29 @@ constexpr Entry kEntries[] = {
          return Held(s.faintPercent3, v, 0.0, 100.0, why, n, "Faint3Percent");
      },
      [](const Settings &s) { return Said(s.faintPercent3); }},
+    {"Balance", "HoldToHelp",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.holdToHelp, v, why); },
+     [](const Settings &s) { return std::string{s.holdToHelp ? "true" : "false"}; }},
+    {"Balance", "DockCorner",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.dockCorner, v, 0.0, 3.0, why, n, "DockCorner");
+     },
+     [](const Settings &s) { return Said(s.dockCorner); }},
+    {"Balance", "DockXPercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.dockXPercent, v, 0.0, 40.0, why, n, "DockXPercent");
+     },
+     [](const Settings &s) { return Said(s.dockXPercent); }},
+    {"Balance", "DockYPercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.dockYPercent, v, 0.0, 60.0, why, n, "DockYPercent");
+     },
+     [](const Settings &s) { return Said(s.dockYPercent); }},
+    {"Balance", "DockSizePercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.dockSizePercent, v, 40.0, 150.0, why, n, "DockSizePercent");
+     },
+     [](const Settings &s) { return Said(s.dockSizePercent); }},
     {"Balance", "RingSizePercent",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.ringSizePercent, v, 50.0, 250.0, why, n, "RingSizePercent");
@@ -394,6 +417,12 @@ void CopyStages(Settings &to, const Settings &from) noexcept
     to.followersDie = from.followersDie;
     to.ragdoll = from.ragdoll;
     to.ringSizePercent = from.ringSizePercent;
+    to.holdToHelp = from.holdToHelp;
+    to.dockCorner = from.dockCorner;
+    to.dockXPercent = from.dockXPercent;
+    to.dockYPercent = from.dockYPercent;
+    to.dockSizePercent = from.dockSizePercent;
+
 }
 
 std::string WithBalance(std::string_view iniText, const Settings &settings)

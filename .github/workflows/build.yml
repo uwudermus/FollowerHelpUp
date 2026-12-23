@@ -26,9 +26,9 @@ jobs:
         run: .\tools\build.ps1 -Preset plugin -Test
       - name: Empaquetar
         shell: pwsh
-        run: .\tools\package.ps1 -Name UltimoAliento-0.2
+        run: .\tools\package.ps1 -Name UltimoAliento-0.3
       - uses: actions/upload-artifact@v4
         with:
-          name: UltimoAliento-0.2
+          name: UltimoAliento-0.3
           path: build/package
           if-no-files-found: error

@@ -72,7 +72,17 @@ struct Ring
     float left{0.0f};
     float whole{0.0f};
     float lit{0.0f}; // `attended`, eased
+    // Seen by the player: on the screen and in their line of sight (the game
+    // thread's). One of a fall not seen goes to the corner (the menu's).
+    bool seen{false};
+    int sightIn{0};      // frames until the line of sight is looked at again
+    std::string name;    // shown beside it in the corner
+    float dock{0.0f};    // 0 over them, 1 in the corner; eased
 };
+
+// The corner (the menu's): which, how far from the edges, how large.
+std::atomic<int> g_dockCorner{1};
+std::atomic<float> g_dockX{0.03f}, g_dockY{0.12f}, g_dockSize{0.7f};
 
 // core/RingLook.h's canvas on ImGui's draw list.
 struct Canvas
@@ -234,6 +244,20 @@ void ProjectRings()
         if (ring.targetId == 0)
             continue;
         ring.onScreen = false;
+        if (const auto target = ring.target.get())
+        {
+            if (ring.name.empty())
+                if (const char *name = target->GetDisplayFullName())
+                    ring.name = name;
+            // A few times a second: a ray through the world is not free.
+            if (--ring.sightIn <= 0)
+            {
+                ring.sightIn = 8;
+                bool sure = false;
+                auto *me = RE::PlayerCharacter::GetSingleton();
+                ring.seen = me && me->HasLineOfSight(target.get(), sure);
+            }
+        }
         if (!camera)
             continue;
         // Pushed away from the place, or a ragdoll: hung over them again.
@@ -276,6 +300,7 @@ void __stdcall Render()
 
     std::lock_guard lock(g_lock);
     bool gone = false;
+    int slot = 0; // rings in the corner so far
     for (Ring &ring : g_rings)
     {
         if (ring.targetId == 0)
@@ -306,13 +331,34 @@ void __stdcall Render()
             if (told > ring.drawn)
                 ring.drawn += (told - ring.drawn) * (std::min)(1.0f, dt * 12.0f);
         }
-        if (!ring.onScreen)
+        // A ring of a fall is never lost: not seen, it waits in the corner,
+        // one under another. Any other ring is drawn only over them.
+        const bool fall = ring.whole > 0.0f;
+        const bool docked = fall && !(ring.onScreen && ring.seen) && !ring.finishing;
+        if (!fall && !ring.onScreen)
+            continue;
+        ring.dock += ((docked ? 1.0f : 0.0f) - ring.dock) * (std::min)(1.0f, dt * 8.0f);
+        if (!ring.onScreen && !docked && ring.dock < 0.02f)
             continue;
         // In over a fifth of a second, from a little smaller.
         const float in = std::clamp(ring.age / 0.2f, 0.0f, 1.0f);
-        const float radius = (textured ? 34.0f : 24.0f) * scale * (0.7f + 0.3f * in);
+        const float headRadius = (textured ? 34.0f : 24.0f) * scale * (0.7f + 0.3f * in);
+        const float dockRadius = (textured ? 34.0f : 24.0f) * std::clamp(display.y / 1080.0f, 0.65f, 2.5f) * g_dockSize.load();
+        const int corner = g_dockCorner.load();
+        const bool right = corner == 1 || corner == 3, bottom = corner >= 2;
+        const float step = dockRadius * 3.1f * static_cast<float>(slot);
+        const Im::ImVec2 dockAt{right ? display.x * (1.0f - g_dockX.load()) - dockRadius * 1.6f
+                                      : display.x * g_dockX.load() + dockRadius * 1.6f,
+                                bottom ? display.y * (1.0f - g_dockY.load()) - dockRadius * 1.6f - step
+                                       : display.y * g_dockY.load() + dockRadius * 1.6f + step};
+        if (docked)
+            ++slot;
+        // Off the screen, the place over them is no place: straight to the corner.
+        const float d = ring.onScreen ? ring.dock : 1.0f;
+        const float radius = headRadius + (dockRadius - headRadius) * d;
         const float thick = 4.5f * scale;
-        const Im::ImVec2 centre{ring.x * display.x, ring.y * display.y};
+        const Im::ImVec2 centre{ring.x * display.x + (dockAt.x - ring.x * display.x) * d,
+                                ring.y * display.y + (dockAt.y - ring.y * display.y) * d};
         const auto alpha = [in, out](float of) { return static_cast<int>(of * in * out); };
         // The time left runs on between two tellings, no longer than a late tick.
         if (!ring.waits && ring.since < kGrowsAlone)
@@ -341,7 +387,39 @@ void __stdcall Render()
             Canvas canvas{draw};
             DrawRing(canvas, centre.x, centre.y, radius, look);
         }
-        if (ring.red && ring.key == RingKey::None && !ring.finishing && ring.whole > 0.0f)
+        if (fall && !ring.finishing)
+        {
+            const float own = Im::GetFontSize();
+            // The name beside it, toward the middle of the screen.
+            if (ring.dock > 0.05f && !ring.name.empty() && own > 0.0f)
+            {
+                const float by = 17.0f * radius / 34.0f / own * 1.1f;
+                const Im::ImVec2 size = Im::CalcTextSize(ring.name.c_str());
+                const float x = right ? centre.x - radius * 1.55f - size.x * by : centre.x + radius * 1.55f;
+                Draw::AddText(draw, Im::GetFont(), own * by, Im::ImVec2{x + 1.5f, centre.y - size.y * by * 0.5f + 1.5f},
+                              IM_COL32(0, 0, 0, alpha(200.0f * ring.dock)), ring.name.c_str());
+                Draw::AddText(draw, Im::GetFont(), own * by, Im::ImVec2{x, centre.y - size.y * by * 0.5f},
+                              ring.red ? IM_COL32(255, 150, 130, alpha(245.0f * ring.dock))
+                                       : IM_COL32(255, 225, 160, alpha(245.0f * ring.dock)),
+                              ring.name.c_str());
+            }
+            // The key to hold, under the ring.
+            if (ring.key != RingKey::None && !ring.keyName.empty() && own > 0.0f)
+            {
+                ring.keyLit += ((ring.key == RingKey::Bright ? 1.0f : 0.0f) - ring.keyLit) * (std::min)(1.0f, dt * 12.0f);
+                const std::string text = "Mantén " + std::string{ring.keyName};
+                const float by = 15.0f * radius / 34.0f / own;
+                const Im::ImVec2 size = Im::CalcTextSize(text.c_str());
+                const Im::ImVec2 at{centre.x - size.x * by * 0.5f, centre.y + radius * 1.62f};
+                const int shade = static_cast<int>(170.0f + 85.0f * ring.keyLit);
+                Draw::AddRectFilled(draw, Im::ImVec2{at.x - 6.0f, at.y - 2.0f},
+                                    Im::ImVec2{at.x + size.x * by + 6.0f, at.y + size.y * by + 2.0f},
+                                    IM_COL32(0, 0, 0, alpha(110.0f + 60.0f * ring.keyLit)), 4.0f, 0);
+                Draw::AddText(draw, Im::GetFont(), own * by, at,
+                              IM_COL32(shade, shade, shade, alpha(120.0f + 135.0f * ring.keyLit)), text.c_str());
+            }
+        }
+        if (fall && !ring.finishing)
         {
             // The seconds left.
             const std::string text = std::to_string(static_cast<int>(std::ceil(ring.left)));
@@ -349,13 +427,13 @@ void __stdcall Render()
             const Im::ImVec2 size = Im::CalcTextSize(text.c_str());
             if (own > 0.0f)
             {
-                const float by = (textured ? 21.0f : 17.0f) * scale / own;
+                const float by = 21.0f * radius / 34.0f / own;
                 Draw::AddText(draw, Im::GetFont(), own * by,
                               Im::ImVec2{centre.x - size.x * by * 0.5f, centre.y - size.y * by * 0.5f},
                               IM_COL32(255, 235, 225, alpha(240.0f)), text.c_str());
             }
         }
-        if (ring.key == RingKey::None || ring.finishing || ring.keyName.empty())
+        if (fall || ring.key == RingKey::None || ring.finishing || ring.keyName.empty())
             continue;
         // The key: white on a dark disc when it will do, grey until then.
         ring.keyLit += ((ring.key == RingKey::Bright ? 1.0f : 0.0f) - ring.keyLit) * (std::min)(1.0f, dt * 12.0f);
@@ -506,6 +584,14 @@ void DressHelpUpRing(std::uint32_t targetId, bool red, float left, float whole, 
                 ring.since = 0.0f;
             }
         }
+}
+
+void SetHelpUpRingDock(int corner, float x, float y, float size)
+{
+    g_dockCorner.store(std::clamp(corner, 0, 3));
+    g_dockX.store(std::clamp(x, 0.0f, 0.4f));
+    g_dockY.store(std::clamp(y, 0.0f, 0.6f));
+    g_dockSize.store(std::clamp(size, 0.4f, 1.5f));
 }
 
 void SetHelpUpRingSize(float size)

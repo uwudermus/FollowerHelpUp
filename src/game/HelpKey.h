@@ -23,6 +23,9 @@ void SetHelpKeys(int key, int button);
 // a full ring waits for the player.
 void WantHelpKey(bool wanted);
 
+// Held down now, while it counts.
+[[nodiscard]] bool HelpKeyHeld();
+
 // Pressed since it was last asked, while it counted. Asking forgets it.
 [[nodiscard]] bool TakeHelpKeyPress();
 

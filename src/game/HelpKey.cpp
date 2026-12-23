@@ -19,6 +19,8 @@ std::atomic<bool> g_wanted{false};
 std::atomic<bool> g_pressed{false};
 // Our press is still held down: kept from the game until it is let go.
 std::atomic<bool> g_swallow{false};
+// Our key is down now, wanted or not.
+std::atomic<bool> g_held{false};
 
 // A press in a menu, the console or a conversation is not for us.
 bool InMenu()
@@ -41,12 +43,15 @@ bool Look(RE::InputEvent *event)
     const int ours = gamepad ? g_button.load() : device == RE::INPUT_DEVICE::kKeyboard ? g_key.load() : 0;
     if (ours == 0 || static_cast<int>(button->GetIDCode()) != ours)
         return false;
+    g_held = !button->IsUp() && !InMenu();
     if (button->IsUp())
     {
         g_swallow = false;
         return false;
     }
-    if (button->IsDown() && g_wanted.load() && !InMenu())
+    // Held from before it was wanted counts too: the player may hold it
+    // while walking up.
+    if ((button->IsDown() || button->IsHeld()) && g_wanted.load() && !InMenu())
     {
         g_pressed = true;
         g_swallow = true;
@@ -110,6 +115,11 @@ void WantHelpKey(bool wanted)
     // A press from before it counted is none.
     if (!g_wanted.exchange(wanted) || !wanted)
         g_pressed = false;
+}
+
+bool HelpKeyHeld()
+{
+    return g_held.load() && g_wanted.load();
 }
 
 bool TakeHelpKeyPress()

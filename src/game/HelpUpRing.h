@@ -62,6 +62,9 @@ void FinishHelpUpRing(std::uint32_t targetId);
 void DressHelpUpRing(std::uint32_t targetId, bool red, float left, float whole, bool waits, bool attended);
 // How large the rings are drawn; 1 is the usual.
 void SetHelpUpRingSize(float size);
+// Where the rings of the fallen the player does not see wait: 0 top left,
+// 1 top right, 2 bottom left, 3 bottom right; margins as shares of the screen.
+void SetHelpUpRingDock(int corner, float x, float y, float size);
 // The fall is over and they did not stand: the ring goes at once.
 void UndressHelpUpRing(std::uint32_t targetId);
 

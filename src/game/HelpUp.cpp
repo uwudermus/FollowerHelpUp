@@ -50,6 +50,8 @@ void TakeBalance()
     g_style = StyleOf(settings);
     SetPairsWanted(settings.animations);
     SetHelpUpRingSize(settings.ringSizePercent / 100.0f);
+    SetHelpUpRingDock(settings.dockCorner, settings.dockXPercent / 100.0f, settings.dockYPercent / 100.0f,
+                      settings.dockSizePercent / 100.0f);
     SetHelpKeys(settings.helpKey, settings.helpButton);
     // With the stages a second fall nobody may help would be a death sentence.
     g_oncePerFight = settings.oncePerFight && !FallsOn();
@@ -349,6 +351,21 @@ bool HelperBy(std::uint32_t targetId)
 {
     return std::ranges::any_of(
         g_attempts, [targetId](const Attempt &a) { return a.targetId == targetId && !a.over && !a.state.walking; });
+}
+
+// Somebody is helping them this moment: by them, and their time adding up.
+bool HelpedNow(std::uint32_t targetId)
+{
+    return std::ranges::any_of(g_attempts, [targetId](const Attempt &a) {
+        return a.targetId == targetId && !a.over && !a.state.walking && a.state.clear;
+    });
+}
+
+bool KeyShown();
+// The player helps by holding the key (the menu), and can be told which.
+bool HoldMode()
+{
+    return CurrentSettings().holdToHelp && KeyShown();
 }
 
 int HelpersOf(std::uint32_t targetId)
@@ -975,6 +992,13 @@ bool Step(Attempt &attempt, double now)
                                      (!attempt.state.walking && target &&
                                       (target->IsInCombat() || FoesFightParty())));
     seen.helperKnocked = Knocked(helper);
+    // Left 4 Dead: the player's time adds up only while the key is held. Let
+    // go, it waits where it is, and so does the time allowed.
+    if (helper && helper->IsPlayerRef() && HoldMode() && !HelpKeyHeld())
+    {
+        seen.helperKnocked = true;
+        attempt.state.deadline = (std::max)(attempt.state.deadline, now + g_style.maxSeconds);
+    }
     seen.helperLeavesWhenAway = helper && helper->IsPlayerRef();
     seen.targetPresent = target && !target->IsDead() && target->Is3DLoaded();
     seen.targetDown = BleedingOut(target);
@@ -1621,7 +1645,7 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
     falls.now = now;
     falls.partyFighting = partyFighting;
     falls.bleeding = [](RE::Actor *a) { return BleedingOut(a); };
-    falls.attended = [](std::uint32_t id) { return HelperBy(id); };
+    falls.attended = [](std::uint32_t id) { return HelpedNow(id); };
     falls.raise = [now](RE::Actor *a) {
         const Paid paid = RaiseUp(nullptr, a);
         if (paid.stood)
@@ -1782,7 +1806,7 @@ void AskThePlayer(Attempt &attempt, RE::Actor *player, RE::Actor *target, float 
         {
             wantsKey = true;
             WantHelpKey(true);
-            go = TakeHelpKeyPress();
+            go = TakeHelpKeyPress() || (HoldMode() && HelpKeyHeld());
         }
     }
     else
@@ -1851,6 +1875,19 @@ void TickHelpUpFrame(float seconds)
             if (RingFull(attempt.state) && helper && target && helper->IsPlayerRef() && !Down(helper.get()) &&
                 !PairedBy(attempt.targetId) && WaitsForPair(target.get(), helper.get()))
                 AskThePlayer(attempt, helper.get(), target.get(), seconds, wantsKey);
+            else if (helper && target && helper->IsPlayerRef() && HoldMode() && !RingFull(attempt.state) &&
+                     !Down(helper.get()))
+            {
+                // Holding: the key is listened for and kept from the game,
+                // and the ring says to hold it.
+                const bool near = DistanceBetween(helper.get(), target.get()) <= g_style.reach;
+                if (near && !wantsKey)
+                {
+                    wantsKey = true;
+                    WantHelpKey(true);
+                }
+                KeyInHelpUpRing(attempt.targetId, near ? RingKey::Bright : RingKey::Dim, HelpKeyLabel());
+            }
             else if (attempt.heading)
             {
                 attempt.heading.reset();

@@ -1880,13 +1880,13 @@ void TickHelpUpFrame(float seconds)
             {
                 // Holding: the key is listened for and kept from the game,
                 // and the ring says to hold it.
-                const bool near = DistanceBetween(helper.get(), target.get()) <= g_style.reach;
-                if (near && !wantsKey)
+                const bool byThem = DistanceBetween(helper.get(), target.get()) <= g_style.reach;
+                if (byThem && !wantsKey)
                 {
                     wantsKey = true;
                     WantHelpKey(true);
                 }
-                KeyInHelpUpRing(attempt.targetId, near ? RingKey::Bright : RingKey::Dim, HelpKeyLabel());
+                KeyInHelpUpRing(attempt.targetId, byThem ? RingKey::Bright : RingKey::Dim, HelpKeyLabel());
             }
             else if (attempt.heading)
             {

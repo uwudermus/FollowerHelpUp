@@ -508,3 +508,35 @@ TEST_CASE("the player down with nobody coming calls off the nearest follower hel
     // Nobody busy, nobody called.
     REQUIRE(CallOffForPlayer(player, false, std::vector<BusyHelperSeen>{}) == 0);
 }
+
+TEST_CASE("the player standing by one a follower still runs to goes before them", "[choose]")
+{
+    // Seen 2026-12-22: Marcurio ran 13 s to Uthgerd and never got there, and
+    // the player beside her was offered nothing all that time.
+    const RunToSeen marcurio{kUthgerd, NoHelp::None, 1.0, 110.0f};
+    REQUIRE(PlayerTakesOver(std::vector{marcurio}) == kUthgerd);
+
+    // Not in passing: only once they have stood there a moment.
+    RunToSeen passing = marcurio;
+    passing.besideFor = 0.5;
+    REQUIRE(PlayerTakesOver(std::vector{passing}) == 0);
+    // Half seconds that do not add up to quite one.
+    passing.besideFor = 1.0 - 1e-12;
+    REQUIRE(PlayerTakesOver(std::vector{passing}) == kUthgerd);
+
+    // One who could not help themself takes nobody's place.
+    for (const NoHelp why : {NoHelp::Hurt, NoHelp::Tired, NoHelp::Busy, NoHelp::Resting, NoHelp::GettingUp,
+                             NoHelp::TooFar, NoHelp::Down})
+    {
+        RunToSeen unable = marcurio;
+        unable.ifPlayer = why;
+        REQUIRE(PlayerTakesOver(std::vector{unable}) == 0);
+    }
+
+    // Two such: the nearer; at the same distance the lower id.
+    const RunToSeen nearer{kJenassa, NoHelp::None, 2.0, 60.0f};
+    REQUIRE(PlayerTakesOver(std::vector{marcurio, nearer}) == kJenassa);
+    const RunToSeen level{kFaendal, NoHelp::None, 2.0, 110.0f};
+    REQUIRE(PlayerTakesOver(std::vector{marcurio, level}) == kFaendal);
+    REQUIRE(PlayerTakesOver(std::vector<RunToSeen>{}) == 0);
+}

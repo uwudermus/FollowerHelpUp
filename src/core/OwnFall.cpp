@@ -128,4 +128,62 @@ void OwnFallWait::Forget() noexcept
     ended_ = false;
 }
 
+RrStep RrHandshake::Down(bool down) noexcept
+{
+    if (!paired_)
+        return RrStep::None;
+    if (!down)
+    {
+        if (claimed_ && !handed_)
+        {
+            claimed_ = false;
+            return RrStep::Clear;
+        }
+        return RrStep::None;
+    }
+    if (claimed_ || handed_)
+        return RrStep::None;
+    claimed_ = true;
+    return RrStep::Claim;
+}
+
+RrStep RrHandshake::HandOff(double now) noexcept
+{
+    if (!paired_ || handed_)
+        return RrStep::None;
+    claimed_ = false;
+    handed_ = true;
+    settled_ = false;
+    handedAt_ = now;
+    return RrStep::HandOff;
+}
+
+RrStep RrHandshake::Poll(bool taken, double now) noexcept
+{
+    if (!paired_ || !handed_ || settled_)
+        return RrStep::None;
+    if (taken)
+    {
+        settled_ = true;
+        return RrStep::Taken;
+    }
+    if (now - handedAt_ >= kTakenWaitSeconds)
+    {
+        settled_ = true;
+        handed_ = false;
+        return RrStep::KillFallback;
+    }
+    return RrStep::None;
+}
+
+RrStep RrHandshake::Up() noexcept
+{
+    const bool active = claimed_ || handed_;
+    claimed_ = false;
+    handed_ = false;
+    settled_ = false;
+    handedAt_ = 0.0;
+    return paired_ && active ? RrStep::Clear : RrStep::None;
+}
+
 } // namespace fhu

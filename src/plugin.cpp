@@ -1,11 +1,13 @@
-// SKSE entry point. No trampoline, no forms of our own, nothing written to a
-// record. One vtable slot is taken, for the ring (game/HelpUpRing.cpp), and
-// one of the engine's events is listened to (game/Tick.cpp); both are gone
-// with the DLL. What the mod decides is tested under Catch2 (tests/); the
+// SKSE entry point. No trampoline and no plugin file. Three vtable slots are
+// taken: the player's update (game/PlayerPulse.cpp), the animation events
+// of characters (game/RunMode.cpp) and the update of the game's bleedout
+// camera (game/DownCamera.cpp). What is changed in the game, and when it
+// is taken off again, is listed in MODDING.md. What the mod decides is tested under Catch2 (tests/); the
 // plugin links the same fhu_core the tests do.
 
 #include "core/Version.h"
 #include "game/CombatArea.h"
+#include "game/DownCamera.h"
 #include "game/Falls.h"
 #include "game/FoeTurn.h"
 #include "game/Glow.h"
@@ -16,6 +18,8 @@
 #include "game/Log.h"
 #include "game/Menu.h"
 #include "game/OwnFall.h"
+#include "game/PairCamera.h"
+#include "game/Partners.h"
 #include "game/PlayerDown.h"
 #include "game/PlayerPulse.h"
 #include "game/Save.h"
@@ -44,7 +48,10 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         fhu::game::InstallRunFilter();
         fhu::game::InstallHelpKey();
         fhu::game::InstallPlayerDown();
+        fhu::game::InstallPartners(); // before the own fall, which makes way for them
         fhu::game::InstallOwnFall();
+        fhu::game::InstallDownCamera();
+        fhu::game::InstallPairCamera();
         break;
 
     // Before the game writes a save: no area of ours may be in it switched
@@ -83,6 +90,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         fhu::game::OrphanAllAreas();
         fhu::game::OwnFallBeforeLoad();
         fhu::game::ForgetHealOnPlayer();
+        fhu::game::ForgetPartners();
         break;
     }
 
@@ -139,7 +147,7 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse)
     SKSE::Init(skse, {.log = false});
 
     fhu::log::info("{} {} loaded (game {})", fhu::kModName, fhu::Version(), skse->RuntimeVersion().string("."));
-    fhu::log::info("with Ultimo Aliento 0.3: two stages of a fall, wounds, fire rings");
+    fhu::log::info("with Ultimo Aliento 0.4: two stages of a fall, wounds, fire rings");
     fhu::game::LoadSettings();
 
     // The run distances live in the co-save: SKSE is told now, before any

@@ -16,15 +16,12 @@ namespace
 {
 
 constexpr std::uint32_t kNoAIAcquire = RE::Actor::RecordFlags::kNoAIAcquire;
-using Push = RE::CHARACTER_FLAGS;
 
 struct Kept
 {
     std::uint32_t id{0};
     RE::ActorHandle actor;
     bool flagOurs{false}; // not there before us: taken off again
-    bool pushOurs{false};
-    int pushLost{0}; // times something took it off
     RE::NiPoint3 at; // where they fell
 };
 std::vector<Kept> g_kept;
@@ -43,15 +40,13 @@ void LetGo(const Kept &kept, const char *why)
         return;
     if (kept.flagOurs)
         actor->formFlags &= ~kNoAIAcquire;
-    if (auto *controller = kept.pushOurs ? actor->GetCharController() : nullptr)
-        controller->flags.reset(Push::kNotPushable);
-    log::debug("fallen: {} let go ({}) -- {:.0f} from where they fell; \"not pushable\" taken off by something {} "
-              "time(s)",
-              NameAndId(actor.get()), why, Aside(actor->GetPosition(), kept.at), kept.pushLost);
+    log::debug("fallen: {} let go ({}) -- {:.0f} from where they fell", NameAndId(actor.get()), why,
+               Aside(actor->GetPosition(), kept.at));
 }
 
 // The standard selector's own fields (1.6.1170, read 2026-12-05 and again
-// 2026-12-16; vtable 212096, its pick asked at slot 6, 47191).
+// 2026-12-16; vtable 212096, its pick asked at slot 6, 47191; the same on
+// 1.5.97, 45918, 2026-12-21).
 constexpr std::ptrdiff_t kOwner = 0x10;    // its combat controller
 constexpr std::ptrdiff_t kPick = 0x18;     // the handle it keeps
 constexpr std::ptrdiff_t kFlags = 0x20;    // bit 0 on, bit 1 passed over
@@ -183,14 +178,6 @@ void KeepFallen(RE::Actor *fallen)
     {
         fallen->formFlags |= kNoAIAcquire;
         kept->flagOurs = true;
-    }
-    if (!fallen->IsPlayerRef())
-        return;
-    if (auto *controller = fallen->GetCharController(); controller && !controller->flags.any(Push::kNotPushable))
-    {
-        kept->pushLost += kept->pushOurs ? 1 : 0;
-        controller->flags.set(Push::kNotPushable);
-        kept->pushOurs = true;
     }
 }
 

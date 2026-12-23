@@ -49,7 +49,12 @@ struct Settings
     float coverPercent{50.0f};        // 0 to 100: of the damage taken while holding, given back
     float retreatHealthPercent{25.0f}; // 0 to 90: under it the helper lets go
     double restSeconds{5.0};          // 0 to 30: after an attempt given up
-    bool oncePerFight{true};          // each follower is helped up once a fight
+    // 0 to 10: how often each of the party is helped up in one fight; 0 is no
+    // limit. Until 0.6.0 a yes or no, OncePerFight (Settings.cpp reads it still).
+    int raisesPerFight{3};
+    // A fallen follower nobody has helped up stays down until the fight is
+    // over; off, the engine stands them up as their health comes back.
+    bool stayDown{true};
     // 5 to 60: how long the player down by the own fall waits for a helper
     // before they die after all (core/OwnFall.h).
     double fallWaitSeconds{20.0};
@@ -75,6 +80,7 @@ struct Settings
     float faintPercent2{45.0f};   // with two,
     float faintPercent3{65.0f};   // with three or more
     bool followersDie{true};      // false: a red one lies there until the fight is over
+    bool crawlAway{true};            // gold: on the knees toward the player, away from foes; stops when helped
     bool holdToHelp{true};          // the player helps by holding the key the whole time, as in Left 4 Dead
     int dockCorner{1};              // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     float dockXPercent{3.0f};       // 0 to 40: from the side of the screen
@@ -105,10 +111,11 @@ struct Settings
                                         std::vector<std::string> &notes);
 
 // The file's text with every [Balance] value set to `settings`' -- what the
-// menu's Balance page saves. Nothing else moves: comments, the other
+// menu's Settings page saves. Nothing else moves: comments, the other
 // sections, the order, the line ends and a byte-order mark stay as they are.
 // A key the text lacks is added at the end of [Balance]; a text without the
-// section gains it at its end.
+// section gains it at its end. A line of a key an older version wrote goes:
+// what it said is in `settings` by now, under the key of today.
 [[nodiscard]] std::string WithBalance(std::string_view iniText, const Settings &settings);
 
 // `from`'s [Balance] put into `to`; the rest of `to` stays.

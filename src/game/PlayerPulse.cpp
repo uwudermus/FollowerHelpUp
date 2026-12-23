@@ -2,10 +2,13 @@
 
 #include "core/PlayClock.h"
 #include "game/Addresses.h"
+#include "game/HandLoad.h"
 #include "game/HelpUp.h"
+#include "game/Falls.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/OwnFall.h"
+#include "game/Partners.h"
 #include "game/RunOrder.h"
 
 #include <atomic>
@@ -30,6 +33,8 @@ struct PlayerUpdate
         const std::chrono::duration<double> now = std::chrono::steady_clock::now().time_since_epoch();
         g_lastAt.store(now.count(), std::memory_order_relaxed);
         ProjectHelpUpRings();
+        // Ultimo Aliento: one kneeling drags themself on (game/Falls.h).
+        CrawlFrame();
         KeepOwnFallFlag();
         // The fall's fight from its first frame (game/HelpUp.h).
         NoteFallFrame();
@@ -39,6 +44,10 @@ struct PlayerUpdate
         KeepOrderedOutOfCombat();
         // The animation of a raise, and the key in a full ring.
         TickHelpUpFrame(delta);
+        // What the two of it hold, out of sight and back.
+        TickHands(delta);
+        // What it said to mods that speak the API, its lock let go.
+        FlushPartnerEvents();
     }
     static inline REL::Relocation<decltype(Thunk)> original;
 };

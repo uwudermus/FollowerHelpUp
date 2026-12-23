@@ -12,8 +12,8 @@
 // away only stops the count, which is the fallen's and goes on with whoever
 // comes next, and an attempt that gets nowhere is given up (20 s). Only a
 // raise that succeeds pays: a share of the helper's stamina, the engine's
-// own value, so a stamina overhaul's exhaustion comes along with it. Once a
-// fight per one raised. No Skyrim.
+// own value, so a stamina overhaul's exhaustion comes along with it. A set
+// number of times a fight for each of them. No Skyrim.
 
 #include "core/Approach.h"
 #include "core/Settings.h"
@@ -85,7 +85,8 @@ enum class HelpUpEnd : std::uint8_t
     Abandoned,  // the save or a load ended it
     WalkedAway, // the player helping stayed out of reach, on their feet, a while (kWalkAwaySeconds)
     Strayed,    // a follower helping stayed out of reach, on their feet, a while (kStraySeconds)
-    CalledAway  // a follower helping another was sent to the fallen player instead (core/Choose.h)
+    CalledAway, // a follower helping another was sent to the fallen player instead (core/Choose.h)
+    MadeWay     // a follower still on the way: the player stands by the fallen already (core/Choose.h)
 };
 
 // The player helping who is out of reach this long, on their feet, has
@@ -153,6 +154,10 @@ inline void EmptyRing(HelpUpState &state) noexcept
 // they went down -- the time is theirs, and whoever comes goes on from it.
 [[nodiscard]] HelpUpState BeginHelpUp(double now, const HelpUpStyle &style, float distance = 0.0f, bool run = false,
                                       double maxWalkSeconds = kApproachMaxSeconds, double held = 0.0) noexcept;
+
+// Whether one helped up `times` times this fight has had all the help there
+// is for them until the next; `limit` 0 is no limit.
+[[nodiscard]] constexpr bool HelpedEnough(int times, int limit) noexcept { return limit > 0 && times >= limit; }
 
 // What the game reads each tick while an attempt lasts.
 struct HelpUpSeen

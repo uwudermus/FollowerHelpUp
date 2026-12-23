@@ -110,6 +110,19 @@ template <class T>
     return true;
 }
 
+// OncePerFight, the limit until 0.6.0. "true" was the default then, and the
+// menu wrote it with every other number, so it is no choice of the player's:
+// today's limit stands. "false" was one.
+[[nodiscard]] bool OldOncePerFight(int &into, std::string_view value, std::string &why)
+{
+    bool once = true;
+    if (!Switch(once, value, why))
+        return false;
+    if (!once)
+        into = 0;
+    return true;
+}
+
 struct Entry
 {
     std::string_view section;
@@ -118,6 +131,7 @@ struct Entry
     // The value as the file would say it; only for what the menu saves
     // (WithBalance).
     std::string (*write)(const Settings &) = nullptr;
+    bool old = false; // a key of an older version: read, never written
 };
 
 // A number as a player would type it: 3, not 3.000000; 4.5.
@@ -168,11 +182,21 @@ constexpr Entry kEntries[] = {
          return Held(s.restSeconds, v, 0.0, 30.0, why, n, "RestSeconds");
      },
      [](const Settings &s) { return Said(s.restSeconds); }},
+    {"Balance", "RaisesPerFight",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.raisesPerFight, v, 0.0, 10.0, why, n, "RaisesPerFight");
+     },
+     [](const Settings &s) { return Said(s.raisesPerFight); }},
     {"Balance", "OncePerFight",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
-         return Switch(s.oncePerFight, v, why);
+         return OldOncePerFight(s.raisesPerFight, v, why);
      },
-     [](const Settings &s) { return std::string{s.oncePerFight ? "true" : "false"}; }},
+     nullptr, true},
+    {"Balance", "StayDown",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
+         return Switch(s.stayDown, v, why);
+     },
+     [](const Settings &s) { return std::string{s.stayDown ? "true" : "false"}; }},
     {"Balance", "FallWaitSeconds",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.fallWaitSeconds, v, 5.0, 60.0, why, n, "FallWaitSeconds");
@@ -238,6 +262,9 @@ constexpr Entry kEntries[] = {
          return Held(s.faintPercent3, v, 0.0, 100.0, why, n, "Faint3Percent");
      },
      [](const Settings &s) { return Said(s.faintPercent3); }},
+    {"Balance", "CrawlAway",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.crawlAway, v, why); },
+     [](const Settings &s) { return std::string{s.crawlAway ? "true" : "false"}; }},
     {"Balance", "HoldToHelp",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.holdToHelp, v, why); },
      [](const Settings &s) { return std::string{s.holdToHelp ? "true" : "false"}; }},
@@ -393,7 +420,8 @@ void CopyBalance(Settings &to, const Settings &from) noexcept
     to.coverPercent = from.coverPercent;
     to.retreatHealthPercent = from.retreatHealthPercent;
     to.restSeconds = from.restSeconds;
-    to.oncePerFight = from.oncePerFight;
+    to.raisesPerFight = from.raisesPerFight;
+    to.stayDown = from.stayDown;
     to.fallWaitSeconds = from.fallWaitSeconds;
     to.animations = from.animations;
     to.helpKey = from.helpKey;
@@ -418,6 +446,7 @@ void CopyStages(Settings &to, const Settings &from) noexcept
     to.ragdoll = from.ragdoll;
     to.ringSizePercent = from.ringSizePercent;
     to.holdToHelp = from.holdToHelp;
+    to.crawlAway = from.crawlAway;
     to.dockCorner = from.dockCorner;
     to.dockXPercent = from.dockXPercent;
     to.dockYPercent = from.dockYPercent;
@@ -434,6 +463,7 @@ std::string WithBalance(std::string_view iniText, const Settings &settings)
     {
         std::string text; // without its line end
         std::string end;  // "\r\n", "\n", or nothing for a last line cut short
+        bool gone = false; // an old key's
     };
     std::vector<Line> lines;
     for (std::string_view rest = iniText; !rest.empty();)
@@ -480,8 +510,13 @@ std::string WithBalance(std::string_view iniText, const Settings &settings)
         for (std::size_t e = 0; e < std::size(kEntries); ++e)
         {
             const Entry &entry = kEntries[e];
-            if (!entry.write || entry.section != "Balance" || !SameText(entry.key, key))
+            if (entry.section != "Balance" || !SameText(entry.key, key))
                 continue;
+            if (entry.old)
+            {
+                lines[i].gone = true;
+                break;
+            }
             // Up to the = as it was typed, the value, and the comment after it.
             const std::string &text = lines[i].text;
             const auto textEquals = text.find('=');
@@ -522,7 +557,8 @@ std::string WithBalance(std::string_view iniText, const Settings &settings)
     std::string out;
     out.reserve(iniText.size() + 256);
     for (const Line &line : lines)
-        out.append(line.text).append(line.end);
+        if (!line.gone)
+            out.append(line.text).append(line.end);
     return out;
 }
 

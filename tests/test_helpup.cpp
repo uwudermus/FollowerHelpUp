@@ -678,3 +678,19 @@ TEST_CASE("whoever comes next to a full ring has their own ten seconds; time spe
     REQUIRE_FALSE(RingFull(next));
     REQUIRE_FALSE(FullRingRaises(next, WaitingFor(), HelpUpEnd::Strayed));
 }
+
+TEST_CASE("one of the party has had all the help of a fight at the limit, and never without one", "[helpup]")
+{
+    REQUIRE_FALSE(HelpedEnough(0, 3));
+    REQUIRE_FALSE(HelpedEnough(2, 3));
+    REQUIRE(HelpedEnough(3, 3));
+    REQUIRE(HelpedEnough(4, 3)); // the limit lowered in the middle of a fight
+    REQUIRE(HelpedEnough(1, 1));
+    REQUIRE_FALSE(HelpedEnough(50, 0));
+}
+
+TEST_CASE("made way for the player: said, and no rest after it", "[helpup]")
+{
+    REQUIRE(std::string{ToString(HelpUpEnd::MadeWay)} == "made way for the player");
+    REQUIRE_FALSE(RestsAfter(HelpUpEnd::MadeWay));
+}

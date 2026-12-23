@@ -23,7 +23,7 @@ inline constexpr double kHelpDelaySeconds = 1.0;
 struct FallenSeen
 {
     ActorId id{0};
-    bool raisedThisFight{false}; // once a fight each (core/HelpUp.h)
+    bool raisedThisFight{false}; // as often as they may be (core/HelpUp.h, HelpedEnough)
     bool beingHelped{false};     // as many as they take are on their way or by them already
     bool first{false};           // helped before anyone else down: the player
     double downFor{kHelpDelaySeconds}; // how long since they were first seen down
@@ -145,5 +145,27 @@ inline constexpr double kFinishFirstSeconds = 1.0;
 // after the free ones were sent: one sent this look is a helper.
 [[nodiscard]] ActorId CallOffForPlayer(const FallenSeen &player, bool playerHasHelper,
                                        std::span<const BusyHelperSeen> busy) noexcept;
+
+// A fallen follower whose only helper is a follower still on the way, as the
+// player stands: why the player would not help them were the place free
+// (WhyNoHelp), how long the player has stood within reach of them, and how
+// far away.
+struct RunToSeen
+{
+    ActorId fallen{0};
+    NoHelp ifPlayer{NoHelp::None};
+    double besideFor{0.0};
+    float distance{0.0f};
+};
+
+// The player stands by one of the fallen this long before a follower running
+// to them makes way: one only passing takes nobody's help from them.
+inline constexpr double kTakeOverSeconds = 1.0;
+
+// The player before one still running (the user, 2026-12-22: a helper stuck
+// between trees kept the player beside the fallen from helping): whose runner
+// makes way, the nearest to the player; 0 for nobody's. One by the fallen
+// already finishes -- theirs are not among the `runs`.
+[[nodiscard]] ActorId PlayerTakesOver(std::span<const RunToSeen> runs) noexcept;
 
 } // namespace fhu

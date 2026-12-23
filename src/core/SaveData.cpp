@@ -59,8 +59,8 @@ std::vector<SaveRecord> WriteSave(const Distances &distances, std::span<const Sa
 {
     std::vector<SaveRecord> records;
     records.reserve(carried.size() + 1);
-    if (!distances.Entries().empty() || !distances.helpPlayer || !distances.playerHelps || distances.ownFall ||
-        !distances.glow)
+    if (!distances.Entries().empty() || !distances.helpPlayer || !distances.playerHelps || !distances.ownFall ||
+        distances.glow)
         records.push_back({kRunDistancesTag, kRunDistancesVersion, DistancesToJson(distances)});
     if (!wounds.Empty())
         records.push_back({kWoundsTag, kWoundsVersion, wounds.ToJson()});

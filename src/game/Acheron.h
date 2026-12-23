@@ -4,7 +4,7 @@
 // engine's bleedout: no bleedout event, and health does not stand a defeated
 // NPC up. It marks them with its keyword AcheronDefeated and stands them up
 // with its own Acheron.RescueActor (read in its source 1.12.1, 2026-12-12;
-// D:\paratruper\knowledge\mods\player-bleedout-mods).
+// the author's notes on player bleedout mods).
 
 namespace RE
 {

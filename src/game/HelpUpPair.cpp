@@ -2,23 +2,28 @@
 
 #include "core/FacePoint.h"
 #include "core/HelpSide.h"
+#include "core/PairEnd.h"
 #include "core/PairRefusals.h"
-#include "game/Acheron.h"
+#include "core/PlayClock.h"
+#include "game/FallenHold.h"
+#include "game/HandLoad.h"
 #include "game/Log.h"
 #include "game/OwnFall.h"
+#include "game/PairCamera.h"
 #include "game/Party.h"
-#include "game/PlayerDown.h"
 #include "game/PlayerPulse.h"
 #include "game/State.h"
 
 #include <Windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <numbers>
 #include <random>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -85,6 +90,20 @@ constexpr float kPlaysAtMost = 8.0f;       // the longest clip is 3.2 s
 constexpr float kMaxRise = 7.5f;           // ground higher at the mark than under the fallen: it refuses from 9.6
 constexpr float kMaxDrop = 50.0f;
 constexpr float kPairRange = 150.0f;       // the XML's
+constexpr float kOffMark = 8.0f;           // so far off the mark, put back on it (KeepOnMark)
+constexpr float kOffHeading = 8.0f;        // degrees
+
+// When FollowerHelpUp.xml has each pair let go: its clip's length less the
+// XML's Exit (none for the short front one: 0.05 s before the end).
+float ExitAt(std::string_view event, const REL::Version &game)
+{
+    const auto at = [&game](float length, float before) {
+        return PairExitAt(length, before, game.major(), game.minor());
+    };
+    if (event == "FHUP_HelpUpFront")
+        return at(1.967f, 0.05f);
+    return event.find("Combat") != std::string_view::npos ? at(2.367f, 0.25f) : at(3.167f, 0.55f);
+}
 
 float Radians(float degrees) { return degrees * std::numbers::pi_v<float> / 180.0f; }
 
@@ -116,11 +135,23 @@ bool InAir(RE::Actor *actor)
     return controller && controller->context.currentState == RE::hkpCharacterStateType::kInAir;
 }
 
-// The engine's own bleedout, not a defeat mod's hold.
-bool Bleeding(RE::Actor *actor)
+// Knocked over: no pose to pull anyone up from (Death Alternative's ragdoll
+// style lays the player down so).
+bool Sprawled(RE::Actor *actor)
 {
     const auto *state = actor->AsActorState();
-    return state && state->IsBleedingOut();
+    return actor->IsInRagdollState() || (state && state->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal);
+}
+
+// On their feet already: a mod that speaks the API may say "up" only then, and
+// the clip would lay them down to pull them up. By the height of the head
+// over their feet, about 120 for one standing; the number is in the log.
+constexpr float kUprightHead = 100.0f;
+float HeadHeight(RE::Actor *actor)
+{
+    auto *root = actor->Get3D(false);
+    const auto *head = root ? root->GetObjectByName("NPC Head [Head]") : nullptr;
+    return head ? (head->world.translate.z - actor->GetPosition().z) / (std::max)(0.1f, actor->GetScale()) : 0.0f;
 }
 
 const char *SkeletonOf(RE::Actor *actor)
@@ -379,6 +410,34 @@ bool FitsFromHere(RE::Actor *fallen, RE::Actor *helper)
            PartnerAt(helper, helper->GetPosition()) == fallen;
 }
 
+// The helper on the way to the mark, `t` 0 to 1.
+void Place(const PairRun &run, RE::Actor *fallen, RE::Actor *helper, float t)
+{
+    const HelpSide &side = kHelpSides[run.side];
+    const Flat mark = SideStand(FlatOf(fallen), fallen->GetAngleZ(), side, run.apart);
+    const float eased = t * t * (3.0f - 2.0f * t);
+    const float turn = Radians(TurnDegrees(run.fromHeading, fallen->GetAngleZ() + Radians(side.facing)));
+    const Flat from{run.from.x, run.from.y};
+    const Flat to = run.round ? RoundThem(FlatOf(fallen), from, mark, eased)
+                              : Flat{from.x + (mark.x - from.x) * eased, from.y + (mark.y - from.y) * eased};
+    helper->SetPosition(RE::NiPoint3{to.x, to.y, run.from.z + (run.markZ - run.from.z) * eased}, true);
+    helper->SetHeading(Wrapped(run.fromHeading + turn * eased));
+}
+
+// Put back on the mark once they have left it: the fight goes on while a
+// defeat mod is waited for. Not each frame: one just put there counts as in
+// the air until they land.
+void KeepOnMark(const PairRun &run, RE::Actor *fallen, RE::Actor *helper)
+{
+    if (!run.there)
+        return; // it starts from where they stand
+    const HelpSide &side = kHelpSides[run.side];
+    const Flat mark = SideStand(FlatOf(fallen), fallen->GetAngleZ(), side, run.apart);
+    const float turned = TurnDegrees(helper->GetAngleZ(), fallen->GetAngleZ() + Radians(side.facing));
+    if (Apart(FlatOf(helper), mark) > kOffMark || std::abs(turned) > kOffHeading)
+        Place(run, fallen, helper, 1.0f);
+}
+
 void Ask(PairRun &run, RE::Actor *fallen, RE::Actor *helper, const std::function<void()> &raise)
 {
     static std::mt19937 random{std::random_device{}()};
@@ -398,12 +457,29 @@ void Ask(PairRun &run, RE::Actor *fallen, RE::Actor *helper, const std::function
     const bool fight = helper->IsInCombat() || fallen->IsInCombat();
     const char *event = clips.events[PickClip(static_cast<int>(clips.events.size()), clips.longs, fight,
                                               std::uniform_real_distribution<float>{0.0f, 1.0f}(random))];
+    run.event = event;
+    run.letGo = false;
     const bool answered = helper->NotifyAnimationGraph(event);
     const SideMiss miss = MissOf(FlatOf(fallen), fallen->GetAngleZ(), FlatOf(helper), kHelpSides[run.side]);
     log::info("pair: try {}, {} ({}) sent to {}: the graph answered {}; off the mark {:+.0f} deg and {:+.0f} out; {} {}{}",
               run.tries, event, fight ? "a fight" : "no fight", NameAndId(helper), answered, miss.bearing, miss.distance, NameAndId(fallen),
               run.raised ? "raised first" : "still down", marked ? "" : "; NO such graph variable on the fallen");
     ToStage(run, PairRun::Stage::Sent);
+}
+
+// The helper in place: the event, or for one a defeat mod has down that mod
+// first. All that takes time is done by now, so that nothing but its answer is
+// between their getting up and the animation.
+void Go(PairRun &run, RE::Actor *fallen, RE::Actor *helper, const std::function<void()> &raise)
+{
+    if (!AnswersRaise(run.hold) || run.raised)
+    {
+        Ask(run, fallen, helper, raise);
+        return;
+    }
+    raise();
+    run.raised = true;
+    ToStage(run, PairRun::Stage::Asked);
 }
 
 // The fallen kept as they lay until the pair has them; a player just raised
@@ -419,6 +495,10 @@ void HoldFallen(const PairRun &run, RE::Actor *fallen)
 PairStep Ended(PairRun &run, PairStep how, const char *why)
 {
     log::info("pair: {} ({:.1f} s, {} tries)", why, run.clock, run.tries);
+    // One whose raise was asked of a defeat mod: said already if it played.
+    if (run.raised)
+        if (const auto fallen = run.fallen.get())
+            NoteAnimation(fallen->GetFormID(), false, why);
     DropPair(run);
     return how;
 }
@@ -495,16 +575,29 @@ const char *PlayerTakenUp(RE::Actor *player)
     return Synced(player) ? "in another paired animation" : nullptr;
 }
 
-bool PairMayPlay(RE::Actor *fallen, RE::Actor *helper, bool cameraToo)
+const char *WhyNoPair(RE::Actor *fallen, RE::Actor *helper, bool cameraToo)
 {
-    if (!PairsOn() || !fallen || !helper || !Bleeding(fallen) || AcheronDefeated(fallen))
-        return false;
-    if (fallen->IsPlayerRef() && !PlayerDownByOwnFall())
-        return false;
+    if (!PairsOn())
+        return "animations are off, or Animation Injector is not there";
+    if (!fallen || !helper)
+        return "one of them is gone";
+    const bool player = fallen->IsPlayerRef();
+    const Hold hold = HoldOf(fallen);
+    if (!PairSuits(hold, player, player && PlayerDownByOwnFall()))
+        return "not a fall it suits";
+    if (PartnerSlow(fallen))
+        return "the mod that has them down answered too late the last time";
+    if (AnswersRaise(hold) && Sprawled(fallen))
+        return "the fallen is knocked over, not in the bleedout pose";
+    // The animation is stepped from the player's update. Should the mod have
+    // stopped it, none is begun: its own clock runs, and finding out takes 1.5 s.
+    if (const std::chrono::duration<double> now = std::chrono::steady_clock::now().time_since_epoch();
+        AnswersRaise(hold) && !PulseFelt(now.count(), LastPlayerPulse(), PlayerPulseKnown()))
+        return "the player is not being updated";
     // One skeleton for both: no dog helps anyone up with these.
     if (_stricmp(SkeletonOf(fallen), SkeletonOf(helper)) != 0)
-        return false;
-    return !cameraToo || !(fallen->IsPlayerRef() || helper->IsPlayerRef()) || !InFirstPerson();
+        return "not the same skeleton";
+    return cameraToo && (player || helper->IsPlayerRef()) && InFirstPerson() ? "first person" : nullptr;
 }
 
 bool PlayerBySide(RE::Actor *fallen, RE::Actor *player, std::string &why)
@@ -532,6 +625,7 @@ PairRun BeginPair(RE::Actor *fallen, RE::Actor *helper, float reach)
     PairRun run;
     run.fallen = fallen->GetHandle();
     run.helper = helper->GetHandle();
+    run.hold = HoldOf(fallen);
     run.reach = reach;
     run.heading = fallen->GetAngleZ();
     return run;
@@ -552,18 +646,34 @@ PairStep StepPair(PairRun &run, float seconds, bool helperDown, bool helperKnock
     {
         if (!Synced(fallen) && !Synced(helper))
             return Ended(run, PairStep::Over, "played to its end");
+        if (fallen->IsPlayerRef() || helper->IsPlayerRef())
+            TurnPairCamera(seconds);
+        // Not one of a version alone: a late one is let go anywhere.
+        const auto game = REL::Module::get().version();
+        if (!run.letGo && run.event &&
+            LetPairGo(inStage, ExitAt(run.event, game), InjectorEndsPairs(game.major(), game.minor())))
+        {
+            run.letGo = true;
+            const std::string exit = PairExitEvent(run.event);
+            const bool one = helper->NotifyAnimationGraph(exit);
+            const bool other = fallen->NotifyAnimationGraph(exit);
+            log::info("pair: {:.2f} s in and not let go by Animation Injector -- {} sent to both (answered {}, {})",
+                      inStage, exit, one, other);
+        }
         return inStage > kPlaysAtMost ? Ended(run, PairStep::Over, "still on after 8 s, left to itself")
                                       : PairStep::Going;
     }
     if (run.stage != PairRun::Stage::Sent)
     {
-        if (!run.raised && !Bleeding(fallen))
+        if (!run.raised && HoldOf(fallen) != run.hold)
             return Ended(run, PairStep::Lost, "the fallen stood up before it began");
         if (helperDown)
             return Ended(run, PairStep::Lost, "the helper went down before it began");
     }
     if (!Synced(fallen) && !Synced(helper))
         HoldFallen(run, fallen);
+    // A defeat mod has its own clock on them: one look, and raised.
+    const bool noTime = AnswersRaise(run.hold);
 
     switch (run.stage)
     {
@@ -576,19 +686,23 @@ PairStep StepPair(PairRun &run, float seconds, bool helperDown, bool helperKnock
         run.nextTry = run.clock + kSeekEvery;
         // The player asked just now, and is told no at once; a follower in
         // a fight has the next moments to come free.
-        const bool last = helper->IsPlayerRef() || run.raised || inStage >= kSeekSeconds;
+        const bool last = helper->IsPlayerRef() || run.raised || noTime || inStage >= kSeekSeconds;
+        if (helperKnocked && noTime)
+            return Ended(run, PairStep::NoPlay, "the helper is knocked about");
         if (helperKnocked)
             return inStage >= kSeekSeconds ? Ended(run, PairStep::Lost, "the helper is knocked about") : PairStep::Going;
         if (TakeSide(run, fallen, helper, last))
             break;
         if (last && FitsFromHere(fallen, helper))
-            Ask(run, fallen, helper, raise);
+            Go(run, fallen, helper, raise);
         else if (last)
             return Ended(run, PairStep::NoPlay, "no side to play it from");
         break;
     }
     case PairRun::Stage::Glide:
     {
+        if (helperKnocked && noTime)
+            return Ended(run, PairStep::NoPlay, "the helper was knocked about on the way to the mark");
         if (helperKnocked)
         {
             log::info("pair: {} knocked on the way to the mark; looked for again", NameAndId(helper));
@@ -603,20 +717,47 @@ PairStep StepPair(PairRun &run, float seconds, bool helperDown, bool helperKnock
             if (air || inStage > kGlideSeconds + 0.1f)
                 log::info("pair: {} {} {:.2f} s after being put there", NameAndId(helper),
                           air ? "still in the air" : "on the ground", inStage - kGlideSeconds);
-            Ask(run, fallen, helper, raise);
+            Go(run, fallen, helper, raise);
             break;
         }
-        const HelpSide &side = kHelpSides[run.side];
-        const Flat mark = SideStand(FlatOf(fallen), fallen->GetAngleZ(), side, run.apart);
         const float t = std::clamp(inStage / kGlideSeconds, 0.0f, 1.0f);
-        const float eased = t * t * (3.0f - 2.0f * t);
-        const float turn = Radians(TurnDegrees(run.fromHeading, fallen->GetAngleZ() + Radians(side.facing)));
-        const Flat from{run.from.x, run.from.y};
-        const Flat to = run.round ? RoundThem(FlatOf(fallen), from, mark, eased)
-                                  : Flat{from.x + (mark.x - from.x) * eased, from.y + (mark.y - from.y) * eased};
-        helper->SetPosition(RE::NiPoint3{to.x, to.y, run.from.z + (run.markZ - run.from.z) * eased}, true);
-        helper->SetHeading(Wrapped(run.fromHeading + turn * eased));
+        Place(run, fallen, helper, t);
         run.there = t >= 1.0f;
+        break;
+    }
+    case PairRun::Stage::Asked:
+    {
+        const RaiseAnswer *answer = AnswerFor(fallen->GetFormID());
+        switch (answer ? ReadAnswer(*answer) : Answer::Late)
+        {
+        case Answer::Up:
+            if (helperKnocked)
+                return Ended(run, PairStep::NoPlay, "the helper was knocked about as the mod had them up");
+            if (run.hold == Hold::Partner)
+            {
+                const float head = HeadHeight(fallen);
+                log::debug("pair: {} is said to be up; the head {:.0f} over the feet", NameAndId(fallen), head);
+                if (head >= kUprightHead)
+                {
+                    StoodBeforeAnswer(fallen->GetFormID());
+                    return Ended(run, PairStep::NoPlay, "the mod said \"up\" only once they stood");
+                }
+            }
+            // Not kept on the mark any more, the helper may have walked off.
+            if (!KeepsOnMark(*answer) && !FitsFromHere(fallen, helper))
+                return Ended(run, PairStep::NoPlay, "the helper had walked off before the mod answered");
+            Ask(run, fallen, helper, raise);
+            break;
+        case Answer::Waiting:
+            if (!helperKnocked && KeepsOnMark(*answer))
+                KeepOnMark(run, fallen, helper);
+            break;
+        case Answer::Late:
+            return Ended(run, PairStep::NoPlay,
+                         !answer                  ? "the mod does not have them down any more"
+                         : answer->letGoAt < 0.0f ? "the mod did not answer in time"
+                                                  : "the mod let go of them but did not say in time that they are up");
+        }
         break;
     }
     case PairRun::Stage::Sent:
@@ -627,9 +768,16 @@ PairStep StepPair(PairRun &run, float seconds, bool helperDown, bool helperKnock
                 raise();
                 run.raised = true;
             }
-            log::info("pair: on, {:.2f} s after the event; {:.0f} apart", inStage,
-                      Apart(FlatOf(fallen), FlatOf(helper)));
+            const RaiseAnswer *answer = noTime ? AnswerFor(fallen->GetFormID()) : nullptr;
+            log::info("pair: on, {:.2f} s after the event; {:.0f} apart{}", inStage,
+                      Apart(FlatOf(fallen), FlatOf(helper)),
+                      answer ? fmt::format("; {:.2f} s after {} was asked, {:.2f} s after it let go of them",
+                                           answer->clock, ToString(run.hold), answer->clock - answer->letGoAt)
+                             : std::string{});
+            NoteAnimation(fallen->GetFormID(), true, "");
             g_refusals.Played();
+            EmptyHands(helper);
+            EmptyHands(fallen);
             ToStage(run, PairRun::Stage::Playing);
         }
         // Asked once more only with the fallen still down. Raised for the
@@ -645,11 +793,13 @@ PairStep StepPair(PairRun &run, float seconds, bool helperDown, bool helperKnock
         }
         else if (run.raised && inStage > kGivenUpAfter)
         {
-            if (g_refusals.Refused())
+            // A defeat mod's fall says nothing of the rest: not counted, or
+            // three of them would take the animation from every fall.
+            if (!noTime && g_refusals.Refused())
                 log::warn("pair: Animation Injector is there, but {} in a row were refused and none has played -- no "
                           "animation until the game is started again; AnimationInjector.log says why",
                           kRefusalsAllowed);
-            return Ended(run, PairStep::NoPlay, run.tries > 1 ? "refused twice" : "refused, and the player is up");
+            return Ended(run, PairStep::NoPlay, run.tries > 1 ? "refused twice" : "refused, and the fallen is up");
         }
         break;
     default:
@@ -660,8 +810,14 @@ PairStep StepPair(PairRun &run, float seconds, bool helperDown, bool helperKnock
 
 void DropPair(PairRun &run)
 {
+    if (run.stage == PairRun::Stage::Playing)
+        EndPairCamera();
     if (const auto fallen = run.fallen.get())
+    {
         fallen->SetGraphVariableBool(kTargetVariable, false);
+        FillHands(fallen.get());
+    }
+    FillHands(run.helper.get().get());
 }
 
 } // namespace fhu::game

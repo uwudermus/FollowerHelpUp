@@ -33,6 +33,9 @@ struct FallsLook
 };
 void StepFalls(const FallsLook &look, const std::vector<RE::Actor *> &followers);
 
+// Somebody is with them, helping or on the way (game/HelpUp.cpp).
+[[nodiscard]] bool Helping(std::uint32_t id);
+
 // Whether they are down by us, and unconscious.
 [[nodiscard]] bool InFall(std::uint32_t id);
 [[nodiscard]] bool Unconscious(std::uint32_t id);
@@ -46,6 +49,9 @@ void NoteFallStood(std::uint32_t id);
 
 // Something to see to still: someone down, or a wound that is to heal.
 [[nodiscard]] bool FallsBusy();
+
+// Each frame, on the game thread: the crawling pushed on.
+void CrawlFrame();
 
 void FallsBeforeSave();
 // Leaving this game: nothing is touched, the actors are on their way out.

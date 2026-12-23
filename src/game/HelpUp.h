@@ -12,6 +12,7 @@
 // While they hold there, half of the health they lose is given back to them. A ring over the fallen fills for that moment
 // (game/HelpUpRing.h). The player is neither raised nor a helper.
 
+#include <cstdint>
 #include <vector>
 
 namespace RE
@@ -35,6 +36,13 @@ namespace fhu::game
 // one, plugin.cpp.)
 void EndAllHelpUps(const char *why);
 
+// Let every attempt for one target go at once, as EndAllHelpUps does for all:
+// attempts and their pairs, rings. For the player also: every run order is a
+// run to them, so the helpers on their way are let go and sent back to the
+// fight, and a heal waiting to be taken is forgotten. The state lock is the
+// caller's, as for EndAllHelpUps; none is taken here.
+void EndHelpUpsFor(std::uint32_t targetId, const char *why);
+
 // Each frame, from the player's update: while the player is down, who is in
 // their fight is noted from the frame they fall, not from the next look.
 // Game thread, as the looks are (they come by the game's task queue), so the
@@ -46,9 +54,15 @@ void NoteFallFrame();
 // the state lock when there is either.
 void TickHelpUpFrame(float seconds);
 
-// Before a save: a fallen follower kept down while a helper is by them is
-// let go, so that no save holds the flag; the next step keeps them again.
+// Before a save: the fallen followers kept down (for a helper, or until the
+// fight is over) are let go, so that no save holds the flag; the next look
+// keeps them again, or the next frame, where a mod that speaks the API has them.
 void LetFallenStandBeforeSave();
+
+// A mod's word over the API ends our keeping of a follower at once: FHU_Take
+// (`taken`), FHU_Up, FHU_Lost. The no-recovery flag is one bit: what the mod
+// sets after its word is its own, and stays. Any thread, no lock held.
+void LetKeptGo(std::uint32_t targetId, bool taken);
 
 // Forget everything: a game loaded or begun. The handles mean nothing in it.
 void ResetHelpUps();

@@ -49,7 +49,7 @@ TEST_CASE("the own fall is on only when asked for, with no defeat mod, outside a
     REQUIRE_FALSE(OwnFallOn(true, true, false, false));
     // A vanilla brawl puts the player down itself, and that is not a death.
     REQUIRE_FALSE(OwnFallOn(true, false, true, false));
-    // A werewolf or a vampire lord has no bleedout of its own.
+    // A werewolf, a werebear or a vampire lord has no bleedout of its own.
     REQUIRE_FALSE(OwnFallOn(true, false, false, true));
 }
 
@@ -298,6 +298,91 @@ TEST_CASE("the wait does not run while the fight is being won", "[ownfall]")
     REQUIRE(lost.Step(Fighting(), 0.0) == OwnFallEnd::None);
     REQUIRE(lost.Step(Calm(false), 1.0) == OwnFallEnd::None);
     REQUIRE(lost.Step(Calm(false), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+}
+
+TEST_CASE("the Revenge and Respawn handshake says nothing when it is not paired", "[ownfall]")
+{
+    RrHandshake rr;
+    REQUIRE_FALSE(rr.Paired());
+    REQUIRE(rr.Down(true) == RrStep::None);
+    REQUIRE(rr.HandOff(1.0) == RrStep::None);
+    REQUIRE(rr.Poll(true, 2.0) == RrStep::None);
+    REQUIRE(rr.Up() == RrStep::None);
+}
+
+TEST_CASE("paired: a down is claimed once; a down that ended without a handoff clears and a new one claims again",
+          "[ownfall]")
+{
+    RrHandshake rr;
+    rr.Paired(true);
+    REQUIRE(rr.Paired());
+    REQUIRE_FALSE(rr.Claimed());
+    REQUIRE(rr.Down(true) == RrStep::Claim);
+    REQUIRE(rr.Claimed());
+    REQUIRE(rr.Down(true) == RrStep::None);
+    REQUIRE(rr.Down(false) == RrStep::Clear);
+    REQUIRE_FALSE(rr.Claimed());
+    REQUIRE(rr.Down(true) == RrStep::Claim);
+    REQUIRE(rr.Claimed());
+}
+
+TEST_CASE("a claimed down that ends without a defeat is cleared once", "[ownfall]")
+{
+    RrHandshake rr;
+    rr.Paired(true);
+    REQUIRE(rr.Down(true) == RrStep::Claim);
+    REQUIRE(rr.Down(false) == RrStep::Clear);
+    REQUIRE(rr.Down(false) == RrStep::None);
+}
+
+TEST_CASE("handoff: Revenge and Respawn takes the defeat, and everything is cleared when the player is up",
+          "[ownfall]")
+{
+    RrHandshake rr;
+    rr.Paired(true);
+    REQUIRE(rr.Down(true) == RrStep::Claim);
+    REQUIRE(rr.Claimed());
+    REQUIRE(rr.HandOff(10.0) == RrStep::HandOff);
+    REQUIRE_FALSE(rr.Claimed());
+    REQUIRE(rr.HandOff(10.5) == RrStep::None);
+    REQUIRE(rr.Poll(false, 11.0) == RrStep::None);
+    REQUIRE(rr.Poll(true, 11.2) == RrStep::Taken);
+    REQUIRE(rr.Poll(true, 11.3) == RrStep::None);
+    REQUIRE(rr.Poll(false, 30.0) == RrStep::None);
+    REQUIRE(rr.Up() == RrStep::Clear);
+    REQUIRE(rr.Up() == RrStep::None);
+}
+
+TEST_CASE("handoff: no answer in time makes the fall a death as before, once", "[ownfall]")
+{
+    RrHandshake rr;
+    rr.Paired(true);
+    const double deadline = 10.0 + RrHandshake::kTakenWaitSeconds;
+    REQUIRE(rr.Down(true) == RrStep::Claim);
+    REQUIRE(rr.HandOff(10.0) == RrStep::HandOff);
+    REQUIRE(rr.Poll(false, deadline - 0.01) == RrStep::None);
+    REQUIRE(rr.Poll(false, deadline) == RrStep::KillFallback);
+    REQUIRE(rr.Poll(false, deadline + 1.0) == RrStep::None);
+    REQUIRE(rr.Poll(true, deadline + 2.0) == RrStep::None);
+    REQUIRE(rr.Up() == RrStep::None);
+}
+
+TEST_CASE("a handoff without a prior claim still hands off, and up clears it", "[ownfall]")
+{
+    RrHandshake rr;
+    rr.Paired(true);
+    REQUIRE(rr.HandOff(1.0) == RrStep::HandOff);
+    REQUIRE(rr.Up() == RrStep::Clear);
+}
+
+TEST_CASE("up after a claim only clears; up when idle says nothing", "[ownfall]")
+{
+    RrHandshake rr;
+    rr.Paired(true);
+    REQUIRE(rr.Up() == RrStep::None);
+    REQUIRE(rr.Down(true) == RrStep::Claim);
+    REQUIRE(rr.Up() == RrStep::Clear);
+    REQUIRE(rr.Up() == RrStep::None);
 }
 
 TEST_CASE("a calm with only a bystander standing is no win while foes of the fall live", "[ownfall]")

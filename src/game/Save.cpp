@@ -5,6 +5,7 @@
 #include "game/Falls.h"
 #include "game/HelpUp.h"
 #include "game/Log.h"
+#include "game/Partners.h"
 #include "game/State.h"
 #include "game/Tick.h"
 
@@ -99,6 +100,7 @@ void LeaveGame(SKSE::SerializationInterface *)
     const auto lock = LockState();
     ResetState();
     ForgetAreas();
+    ForgetPartners();
     ResetHelpUps();
     ResetFalls();
     ResetTick();

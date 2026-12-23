@@ -4,7 +4,7 @@
 
 // The player down instead of dead. Vanilla Skyrim has no such state: a
 // death-alternative mod puts the player down, each its own way, and stands
-// them up its own way (read 2026-12-12; D:\paratruper\knowledge\mods\player-bleedout-mods).
+// them up its own way (read 2026-12-12).
 //
 // Supported, each tested in play alone:
 // - Death Alternative - Your Money or Your Life (daymoyl.esm): its mod events.
@@ -12,8 +12,8 @@
 //   bleedout, so only its own event stands them up.
 // - Acheron (Acheron.esm): game/Acheron.h, followers too.
 // - Shadow of Skyrim (Shadow of Skyrim.esp): health held at or below nothing.
-// shortcut: Acheron and Shadow of Skyrim are asked for in game/HelpUp.cpp, not
-// through PlayerDown()/RaisePlayer(); one answer for every source is for 0.3.0.
+// PlayerDown() and RaisePlayer() are Death Alternative's alone; who holds the
+// fallen, whoever it is, is asked of game/FallenHold.h.
 
 #include <vector>
 
@@ -24,7 +24,7 @@ namespace fhu::game
 void InstallPlayerDown();
 
 // A death-alternative mod this mod supports, whether it is in this load
-// order, and what to set in it (for the menu's Compatibility page).
+// order, and what to set in it (for the menu's Status page).
 struct DefeatMod
 {
     const char *name;
@@ -69,5 +69,10 @@ void HoldPlayerDownClock();
 // Ask the source that has the player down to stand them up, with this share
 // of their maximum health. False when no source has them down. Game thread.
 bool RaisePlayer(float healthShare);
+
+// Death Alternative has said that the player is up since it was last asked to
+// raise them (da_PlayerRecovered): its own getting up is begun and nothing of
+// it is to come. In its ragdoll style, only once they have stood up by that.
+[[nodiscard]] bool DeathAlternativeSaidUp() noexcept;
 
 } // namespace fhu::game

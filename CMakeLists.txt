@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     FollowerHelpUp
-    VERSION 0.4.1
+    VERSION 0.6.0
     DESCRIPTION "SKSE plugin: followers help each other up from bleedout"
     LANGUAGES CXX
 )
@@ -13,6 +13,7 @@ project(
 #   FollowerHelpUp  the SKSE plugin: fhu_core plus everything that reads or
 #                   changes the game (src/game, src/plugin.cpp).
 option(FHU_PLUGIN "Build FollowerHelpUp.dll (needs the CommonLibSSE-NG submodule)" ON)
+option(FHU_TEST_DEFEAT "Build the test mod that plays a defeat mod speaking the API (testmod/)" OFF)
 option(FHU_TESTS "Build the unit tests of src/core and register them with CTest" ON)
 
 # What every target of ours is compiled with. Other people's code -- whatever
@@ -45,14 +46,20 @@ target_sources(
         src/core/Approach.cpp
         src/core/Choose.cpp
         src/core/Distances.cpp
+        src/core/DownCamera.cpp
         src/core/FacePoint.cpp
         src/core/Falls.cpp
+        src/core/FallenHold.cpp
         src/core/FollowerKey.cpp
         src/core/Glow.cpp
+        src/core/HandFade.cpp
         src/core/HelpSide.cpp
         src/core/HelpUp.cpp
+        src/core/Outcomes.cpp
         src/core/OwnFall.cpp
+        src/core/Partners.cpp
         src/core/PlayClock.cpp
+        src/core/Presets.cpp
         src/core/Rearm.cpp
         src/core/SaveData.cpp
         src/core/Settings.cpp
@@ -79,16 +86,23 @@ if(FHU_TESTS)
             tests/test_approach.cpp
             tests/test_choose.cpp
             tests/test_distances.cpp
+            tests/test_down_camera.cpp
             tests/test_face_point.cpp
             tests/test_falls.cpp
+            tests/test_fallen_hold.cpp
             tests/test_followerkey.cpp
             tests/test_glow.cpp
+            tests/test_hand_fade.cpp
             tests/test_help_side.cpp
             tests/test_helpup.cpp
             tests/test_keys.cpp
+            tests/test_outcomes.cpp
             tests/test_own_fall.cpp
+            tests/test_pair_end.cpp
             tests/test_pair_refusals.cpp
+            tests/test_partners.cpp
             tests/test_playclock.cpp
+            tests/test_presets.cpp
             tests/test_rearm.cpp
             tests/test_savedata.cpp
             tests/test_settings.cpp
@@ -137,15 +151,22 @@ if(FHU_PLUGIN)
             src/plugin.cpp
             src/game/Acheron.cpp
             src/game/CombatArea.cpp
+            src/game/DownCamera.cpp
+            src/game/FallenHold.cpp
             src/game/Glow.cpp
+            src/game/HandLoad.cpp
             src/game/HelpKey.cpp
             src/game/HelpUp.cpp
             src/game/HelpUpPair.cpp
             src/game/HelpUpRing.cpp
             src/game/Log.cpp
             src/game/Menu.cpp
+            src/game/MenuPaint.cpp
+            src/game/Outcomes.cpp
             src/game/OwnFall.cpp
             src/game/OwnIds.cpp
+            src/game/PairCamera.cpp
+            src/game/Partners.cpp
             src/game/Party.cpp
             src/game/PlayerPulse.cpp
             src/game/PlayTime.cpp
@@ -178,4 +199,53 @@ if(FHU_PLUGIN)
         FollowerHelpUp
         PRIVATE "$<$<CONFIG:Release>:/DEBUG;/OPT:REF;/OPT:ICF>"
     )
+
+    # Never packed with the mod, never released: it plays the other side of the
+    # API in MODDING.md, so that it can be tried before any mod speaks it.
+    if(FHU_TEST_DEFEAT)
+        add_commonlibsse_plugin(
+            FHUTestDefeat
+            SOURCES testmod/TestDefeat.cpp src/game/Log.cpp
+        )
+        fhu_own_target(FHUTestDefeat)
+        target_precompile_headers(FHUTestDefeat PRIVATE src/PCH.h)
+        target_include_directories(FHUTestDefeat PRIVATE src)
+        target_compile_definitions(
+            FHUTestDefeat
+            PRIVATE
+                NOMINMAX
+                WIN32_LEAN_AND_MEAN
+                UNICODE
+                _UNICODE
+                FHU_LOG_FILE="FHUTestDefeat.log"
+        )
+        target_compile_options(FHUTestDefeat PRIVATE "$<$<CONFIG:Release>:/Zi>")
+        target_link_options(
+            FHUTestDefeat
+            PRIVATE "$<$<CONFIG:Release>:/DEBUG;/OPT:REF;/OPT:ICF>"
+        )
+
+        # The other side of the API's case B: a mod of consequences.
+        add_commonlibsse_plugin(
+            FHUTestTaker
+            SOURCES testmod/TestTaker.cpp src/game/Log.cpp
+        )
+        fhu_own_target(FHUTestTaker)
+        target_precompile_headers(FHUTestTaker PRIVATE src/PCH.h)
+        target_include_directories(FHUTestTaker PRIVATE src)
+        target_compile_definitions(
+            FHUTestTaker
+            PRIVATE
+                NOMINMAX
+                WIN32_LEAN_AND_MEAN
+                UNICODE
+                _UNICODE
+                FHU_LOG_FILE="FHUTestTaker.log"
+        )
+        target_compile_options(FHUTestTaker PRIVATE "$<$<CONFIG:Release>:/Zi>")
+        target_link_options(
+            FHUTestTaker
+            PRIVATE "$<$<CONFIG:Release>:/DEBUG;/OPT:REF;/OPT:ICF>"
+        )
+    endif()
 endif()

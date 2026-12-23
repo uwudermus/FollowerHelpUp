@@ -17,7 +17,7 @@ namespace fhu::game
 // be changed without restarting the game.
 void LoadSettings();
 
-// The menu's Balance page: `balance`'s [Balance] becomes what the mod runs
+// The menu's Settings page: `balance`'s [Balance] becomes what the mod runs
 // on and is written into FollowerHelpUp_Balance.ini (read over the ini at
 // every load), the rest of that file untouched. False when
 // the file could not be written (the numbers hold until the next load all

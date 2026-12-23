@@ -25,7 +25,7 @@ constexpr const char *kIniPath = "Data/SKSE/Plugins/FollowerHelpUp.ini";
 // ini; what it says wins.
 constexpr const char *kBalancePath = "Data/SKSE/Plugins/FollowerHelpUp_Balance.ini";
 constexpr const char *kBalanceHeader =
-    "; Follower Help Up: the balance set in the menu (page \"Follower Help Up / Balance\").\n"
+    "; Follower Help Up: the balance set in the menu (page \"Follower Help Up / Settings\").\n"
     "; Written by the menu, read after FollowerHelpUp.ini: what is here wins over\n"
     "; its [Balance]. No release ships this file, so an update leaves it alone.\n"
     "; Delete it to go back to FollowerHelpUp.ini's [Balance].\n";

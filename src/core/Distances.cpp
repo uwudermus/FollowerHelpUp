@@ -54,8 +54,8 @@ void Distances::Clear()
     entries_.clear();
     helpPlayer = true;
     playerHelps = true;
-    ownFall = false;
-    glow = true;
+    ownFall = true;
+    glow = false;
 }
 
 bool IsNearPlayer(float distance) noexcept
@@ -82,8 +82,16 @@ std::string RunDistanceLabel(float units)
 {
     if (!(units > 0.0f))
         return "Off";
+    return std::format("{} ({})", std::lround(units), RunDistanceMetres(units));
+}
+
+std::string RunDistanceMetres(float units)
+{
+    if (!(units > 0.0f))
+        return "Off";
     constexpr double kMetresPerUnit = 0.0143;
-    return std::format("{} ({} m)", std::lround(units), std::lround(units * kMetresPerUnit));
+    // A distance is never shown as none.
+    return std::format("{} m", (std::max)(1L, std::lround(units * kMetresPerUnit)));
 }
 
 std::string DistancesToJson(const Distances &distances)
@@ -92,8 +100,8 @@ std::string DistancesToJson(const Distances &distances)
     for (const FollowerDistance &entry : distances.Entries())
         followers.push_back({{"key", entry.key}, {"name", entry.name}, {"runDistance", entry.runDistance}});
     const nlohmann::json root = {{"followers", std::move(followers)}, {"helpPlayer", distances.helpPlayer},
-                                {"playerHelps", distances.playerHelps}, {"ownFall", distances.ownFall},
-                                {"glow", distances.glow}};
+                                {"playerHelps", distances.playerHelps}, {"fallInsteadOfDying", distances.ownFall},
+                                {"helpGlow", distances.glow}};
     // A name that is not UTF-8 (a mod's follower, a code page) is written
     // with its bad bytes replaced rather than thrown over: this runs while
     // the game saves.
@@ -111,9 +119,13 @@ std::optional<Distances> DistancesFromJson(std::string_view json)
         distances.helpPlayer = help->get<bool>();
     if (const auto helps = root.find("playerHelps"); helps != root.end() && helps->is_boolean())
         distances.playerHelps = helps->get<bool>();
-    if (const auto own = root.find("ownFall"); own != root.end() && own->is_boolean())
+    // Not "ownFall", the key until 0.5.0: off by default then, so an "off"
+    // there was no choice of the player's (tests/test_distances.cpp).
+    if (const auto own = root.find("fallInsteadOfDying"); own != root.end() && own->is_boolean())
         distances.ownFall = own->get<bool>();
-    if (const auto glow = root.find("glow"); glow != root.end() && glow->is_boolean())
+    // Not "glow", the key until 0.6.0: on by default then, so an "on" there was
+    // no choice of the player's (tests/test_distances.cpp).
+    if (const auto glow = root.find("helpGlow"); glow != root.end() && glow->is_boolean())
         distances.glow = glow->get<bool>();
     const auto followers = root.find("followers");
     if (followers == root.end())

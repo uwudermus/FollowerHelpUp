@@ -149,4 +149,19 @@ ActorId CallOffForPlayer(const FallenSeen &player, bool playerHasHelper,
     return nearest ? nearest->id : 0;
 }
 
+ActorId PlayerTakesOver(std::span<const RunToSeen> runs) noexcept
+{
+    const RunToSeen *nearest = nullptr;
+    for (const RunToSeen &one : runs)
+    {
+        // The hair's breadth is for sums of half seconds that are not quite one.
+        if (one.ifPlayer != NoHelp::None || one.besideFor + 1e-9 < kTakeOverSeconds)
+            continue;
+        if (!nearest || one.distance < nearest->distance ||
+            (one.distance == nearest->distance && one.fallen < nearest->fallen))
+            nearest = &one;
+    }
+    return nearest ? nearest->fallen : 0;
+}
+
 } // namespace fhu

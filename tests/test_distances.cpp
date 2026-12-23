@@ -148,6 +148,16 @@ TEST_CASE("the slider moves in steps of 64 units, from nothing to 3072", "[dista
     REQUIRE(RunDistanceStep(20.0f) == 1);
 }
 
+TEST_CASE("on the page a distance reads in metres alone, and as Off at nothing", "[distances]")
+{
+    REQUIRE(RunDistanceMetres(0.0f) == "Off");
+    REQUIRE(RunDistanceMetres(-5.0f) == "Off");
+    REQUIRE(RunDistanceMetres(1536.0f) == "22 m");
+    // The first stop is a distance, not nothing.
+    REQUIRE(RunDistanceMetres(64.0f) == "1 m");
+    REQUIRE(RunDistanceMetres(20.0f) == "1 m");
+}
+
 TEST_CASE("a distance reads in units and metres, and as Off at nothing", "[distances]")
 {
     REQUIRE(RunDistanceLabel(0.0f) == "Off");
@@ -202,26 +212,42 @@ TEST_CASE("whether the player helps followers up is kept in the same record, on 
     REQUIRE(distances.playerHelps);
 }
 
-TEST_CASE("whether the player has the own fall is kept in the same record, off unless switched on", "[distances]")
+TEST_CASE("whether the player has the own fall is kept in the same record, on unless switched off", "[distances]")
 {
     Distances distances;
-    REQUIRE_FALSE(distances.ownFall);
-    distances.ownFall = true;
-    REQUIRE(DistancesFromJson(DistancesToJson(distances))->ownFall);
-    REQUIRE_FALSE(DistancesFromJson(R"({"followers":[]})")->ownFall);
+    REQUIRE(distances.ownFall);
+    REQUIRE(WriteSave(distances, {}).empty()); // the default: nothing to save
+    distances.ownFall = false;
+    REQUIRE_FALSE(DistancesFromJson(DistancesToJson(distances))->ownFall);
+    REQUIRE(DistancesFromJson(R"({"followers":[]})")->ownFall);
     REQUIRE(WriteSave(distances, {}).size() == 1); // saved with no slider touched
     distances.Clear();
-    REQUIRE_FALSE(distances.ownFall);
+    REQUIRE(distances.ownFall);
 }
 
-TEST_CASE("whether followers glow is kept in the same record, on unless switched off", "[distances]")
+TEST_CASE("the own fall's choice of a save before 0.5.0 is not kept: it was off by default then", "[distances]")
+{
+    // Until 0.5.0 the key was "ownFall" and off by default, so an "off" there
+    // is no choice of the player's: the new default, on, is taken.
+    REQUIRE(DistancesFromJson(R"({"followers":[],"ownFall":false})")->ownFall);
+    REQUIRE(DistancesFromJson(R"({"followers":[],"ownFall":true})")->ownFall);
+    REQUIRE_FALSE(DistancesFromJson(R"({"followers":[],"fallInsteadOfDying":false})")->ownFall);
+}
+
+TEST_CASE("whether followers glow is kept in the same record, off unless switched on", "[distances]")
 {
     Distances distances;
-    REQUIRE(distances.glow);
-    distances.glow = false;
-    REQUIRE_FALSE(DistancesFromJson(DistancesToJson(distances))->glow);
-    REQUIRE(DistancesFromJson(R"({"followers":[]})")->glow);
+    REQUIRE_FALSE(distances.glow);
+    distances.glow = true;
+    REQUIRE(DistancesFromJson(DistancesToJson(distances))->glow);
+    REQUIRE_FALSE(DistancesFromJson(R"({"followers":[]})")->glow);
     REQUIRE(WriteSave(distances, {}).size() == 1); // saved with no slider touched
     distances.Clear();
-    REQUIRE(distances.glow);
+    REQUIRE_FALSE(distances.glow);
+}
+
+TEST_CASE("the glow of a save before 0.6.0 is not kept: it was on by default then", "[distances]")
+{
+    REQUIRE_FALSE(DistancesFromJson(R"({"followers":[],"glow":true})")->glow);
+    REQUIRE_FALSE(DistancesFromJson(R"({"followers":[],"glow":false})")->glow);
 }

@@ -54,7 +54,6 @@ struct Standing
     std::uint32_t helperId{0};
     RE::ActorHandle helper;
     RE::TESPackage *package{nullptr};
-    int combatStops{0}; // times taken out of combat under it
     bool saidNowhere{false}; // "no array to put it back in" said already
     bool taken{false};       // seen running our package at some look
     double untaken{0.0};     // seconds looked at and not running it, knocked down not counted
@@ -331,10 +330,9 @@ void End(Standing &standing, const char *why)
     const int taken = standing.package ? TakeOut(helper.get(), standing.package) : 0;
     if (helper)
         helper->EvaluatePackage(true, false);
-    log::info("order: {} let go ({}) -- taken out of {} array(s), now running {}; taken out of combat {} time(s) "
-              "under it",
+    log::info("order: {} let go ({}) -- taken out of {} array(s), now running {}",
               helper ? NameAndId(helper.get()) : fmt::format("{:08X}", standing.helperId), why, taken,
-              RunningOf(helper.get()), standing.combatStops);
+              RunningOf(helper.get()));
     // Nothing of ours may reach a save: the package should be gone from
     // what they run now. Not seen so far; said loudly if it ever is, and
     // asked once more with their AI reset -- on this path alone, which no
@@ -395,15 +393,16 @@ void PutBackIfGone(RE::Actor *helper, Standing &standing)
 }
 
 // The package's layout and the engine's calls behind the order were read on
-// 1.6.1170 alone, as the combat areas were (game/CombatArea.cpp): on SE and
-// VR no order is given, and a follower helps only someone they already
-// stand by, as in 0.3.0. Said once.
+// 1.6.1170; on 1.5.97 the call that makes it is the same (Follower Tactics'
+// notes), and PackageFor checks each part of what it made before it is used.
+// On an older SE and on VR no order is given, and a follower helps only
+// someone they already stand by, as in 0.3.0. Said once.
 bool OrdersHere()
 {
     static const bool here = [] {
-        if (!REL::Module::IsAE() || REL::Module::IsVR())
+        if (REL::Module::IsVR() || (!REL::Module::IsAE() && !ReadHere()))
         {
-            log::info("order: not on this version of the game (read on 1.6.1170 only) -- no order to run to the "
+            log::info("order: not on this version of the game (not read on it) -- no order to run to the "
                       "fallen player; a follower helps only someone they already stand by");
             return false;
         }
@@ -425,7 +424,7 @@ bool OrdersHere()
 
 } // namespace
 
-// Why no order now; null when it may be given. On 1.6.1170 (ReadHere) it is
+// Why no order now; null when it may be given. Where ReadHere() it is
 // given whenever it is asked for, but to one who runs by the runner style.
 // Elsewhere it takes its helper out of the fight, and with every helper out
 // of it the enemies had nobody to fight (seen in play 2026-12-18): so one
@@ -507,7 +506,7 @@ bool OrderRunToPlayer(RE::Actor *helper, bool noArea)
     const std::string stopped = stops ? fmt::format("; combat stopped (in combat {} -> {})", was, helper->IsInCombat())
                                       : fmt::format("; kept in combat, their combat AI muted (in combat {})", was);
     helper->EvaluatePackage(true, false);
-    g_standing.push_back({made->helperId, helper->GetHandle(), made->package, stops ? 1 : 0});
+    g_standing.push_back({made->helperId, helper->GetHandle(), made->package});
     log::info("order: {} runs to the player -- package {:08X} first in {}; running {} before, {} now{}",
               NameAndId(helper), made->package->GetFormID(), where,
               before ? fmt::format("{:08X}", before->GetFormID()) : std::string{"none"}, RunningOf(helper), stopped);
@@ -534,11 +533,11 @@ std::string RunOrderSourceTrouble()
     auto *source = RE::TESForm::LookupByID<RE::TESPackage>(kSourcePackage);
     auto *sourceData = source ? skyrim_cast<RE::TESCustomPackageData *>(source->data) : nullptr;
     if (!sourceData || !sourceData->templateParent || sourceData->templateParent->GetFormID() != kFollowTemplate)
-        return "Another mod changed the package DefaultFollowPlayerRun. Followers still come to help you, but a crowd "
-               "can hold them up.";
+        return "Another mod has changed the DefaultFollowPlayerRun package. Followers still come to help you, but "
+               "may get stuck in crowds.";
     if (g_cannotMake.load())
-        return "Followers cannot be ordered to run to you (see FollowerHelpUp.log). They still come to help you, but a "
-               "crowd can hold them up.";
+        return "Followers can't be sent running to you (details in FollowerHelpUp.log). They still come to help you, "
+               "but may get stuck in crowds.";
     return {};
 }
 
@@ -629,7 +628,6 @@ void KeepOrderedOutOfCombat()
         }
         if (!helper || !helper->IsInCombat())
             continue;
-        ++standing.combatStops;
         helper->StopCombat();
     }
 }

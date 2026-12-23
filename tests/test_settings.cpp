@@ -141,7 +141,8 @@ TEST_CASE("settings: the balance of a raise is read from [Balance]")
     REQUIRE(defaults.coverPercent == 50.0f);
     REQUIRE(defaults.retreatHealthPercent == 25.0f);
     REQUIRE(defaults.restSeconds == 5.0);
-    REQUIRE(defaults.oncePerFight);
+    REQUIRE(defaults.raisesPerFight == 3);
+    REQUIRE(defaults.stayDown);
 
     const Settings settings = ParseSettings("[Balance]\n"
                                             "HoldSeconds = 4.5\n"
@@ -150,7 +151,8 @@ TEST_CASE("settings: the balance of a raise is read from [Balance]")
                                             "CoverPercent = 75\n"
                                             "RetreatHealthPercent = 10\n"
                                             "RestSeconds = 2\n"
-                                            "OncePerFight = false\n",
+                                            "RaisesPerFight = 5\n"
+                                            "StayDown = false\n",
                                             notes);
     REQUIRE(notes.empty());
     REQUIRE(settings.holdSeconds == 4.5);
@@ -159,7 +161,8 @@ TEST_CASE("settings: the balance of a raise is read from [Balance]")
     REQUIRE(settings.coverPercent == 75.0f);
     REQUIRE(settings.retreatHealthPercent == 10.0f);
     REQUIRE(settings.restSeconds == 2.0);
-    REQUIRE_FALSE(settings.oncePerFight);
+    REQUIRE(settings.raisesPerFight == 5);
+    REQUIRE_FALSE(settings.stayDown);
 }
 
 TEST_CASE("settings: a balance number out of range is brought to the nearest end, with a note")
@@ -203,7 +206,8 @@ Settings OtherBalance()
     s.coverPercent = 75.0f;
     s.retreatHealthPercent = 10.0f;
     s.restSeconds = 2.0;
-    s.oncePerFight = false;
+    s.raisesPerFight = 7;
+    s.stayDown = false;
     s.fallWaitSeconds = 35.0;
     return s;
 }
@@ -236,7 +240,8 @@ TEST_CASE("settings: the menu's balance written into the shipped ini reads back,
     REQUIRE(written.find("; The numbers of a raise.") != std::string::npos);
     REQUIRE(written.find("DefaultRunDistance = 1536") != std::string::npos);
     REQUIRE(written.find("HoldSeconds = 4.5") != std::string::npos);
-    REQUIRE(written.find("OncePerFight = false") != std::string::npos);
+    REQUIRE(written.find("RaisesPerFight = 7") != std::string::npos);
+    REQUIRE(written.find("StayDown = false") != std::string::npos);
 }
 
 TEST_CASE("settings: only the balance is written -- the rest of the file keeps what its text says")
@@ -315,10 +320,10 @@ TEST_CASE("settings: a second file read over the first changes only what it says
     std::vector<std::string> notes;
     const Settings base =
         ParseSettings("[Balance]\nHoldSeconds = 2\nCoverPercent = 80\n[HelpUp]\nDefaultRunDistance = 512\n", notes);
-    const Settings over = ParseSettingsOver(base, "[Balance]\nCoverPercent = 100\nOncePerFight = false\n", notes);
+    const Settings over = ParseSettingsOver(base, "[Balance]\nCoverPercent = 100\nRaisesPerFight = 0\n", notes);
     REQUIRE(notes.empty());
     REQUIRE(over.coverPercent == 100.0f);
-    REQUIRE(!over.oncePerFight);
+    REQUIRE(over.raisesPerFight == 0);
     REQUIRE(over.holdSeconds == 2.0);
     REQUIRE(over.defaultRunDistance == 512.0f);
     REQUIRE(ParseSettingsOver(base, "", notes) == base);
@@ -348,7 +353,8 @@ TEST_CASE("settings: every value the menu writes comes back from the balance fil
     menu.coverPercent = 100.0f;
     menu.retreatHealthPercent = 1.0f;
     menu.restSeconds = 2.0;
-    menu.oncePerFight = false;
+    menu.raisesPerFight = 10;
+    menu.stayDown = false;
     menu.fallWaitSeconds = 60.0;
     menu.helpKey = KeyNamed("V");
     menu.helpButton = ButtonNamed("LB");
@@ -358,6 +364,39 @@ TEST_CASE("settings: every value the menu writes comes back from the balance fil
     Settings expected;
     CopyBalance(expected, menu);
     REQUIRE(back == expected);
+}
+
+TEST_CASE("settings: the limit of help ups is held to 0 to 10")
+{
+    std::vector<std::string> notes;
+    REQUIRE(ParseSettings("[Balance]\nRaisesPerFight = 0\n", notes).raisesPerFight == 0);
+    REQUIRE(notes.empty());
+    REQUIRE(ParseSettings("[Balance]\nRaisesPerFight = 99\n", notes).raisesPerFight == 10);
+    REQUIRE(ParseSettings("[Balance]\nRaisesPerFight = -1\n", notes).raisesPerFight == 0);
+    REQUIRE(notes.size() == 2);
+}
+
+// A balance file the menu of 0.5.0 wrote: every number was in it, moved or not.
+TEST_CASE("settings: OncePerFight of an older version -- no limit is kept, once was the default and is today's")
+{
+    std::vector<std::string> notes;
+    const std::string file = "[Balance]\nHoldSeconds = 3\nOncePerFight = false ; mine\nFallWaitSeconds = 20\n";
+    const Settings none = ParseBalanceOver(Settings{}, file, notes);
+    REQUIRE(none.raisesPerFight == 0);
+    REQUIRE(ParseBalanceOver(Settings{}, "[Balance]\nOncePerFight = true\n", notes) == Settings{});
+    REQUIRE(notes.empty());
+
+    // Written again, the old line is gone and does not speak against the new.
+    Settings five = none;
+    five.raisesPerFight = 5;
+    const std::string written = WithBalance(file, five);
+    REQUIRE(written.find("OncePerFight") == std::string::npos);
+    REQUIRE(written.find("HoldSeconds = 3\nFallWaitSeconds = 20\n") != std::string::npos);
+    REQUIRE(ParseBalanceOver(Settings{}, written, notes) == five);
+    REQUIRE(notes.empty());
+
+    REQUIRE(ParseSettings("[Balance]\nOncePerFight = maybe\n", notes) == Settings{});
+    REQUIRE(notes.size() == 1);
 }
 
 TEST_CASE("settings: a value the second file gets wrong leaves the first file's, with a note")

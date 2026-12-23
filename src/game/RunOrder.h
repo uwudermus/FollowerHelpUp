@@ -56,7 +56,7 @@ bool OrderRunToPlayer(RE::Actor *helper, bool noArea = false);
 
 // Why the order cannot be made from Skyrim.esm's DefaultFollowPlayerRun
 // (another mod changed it), or that making it failed this session, for the
-// Compatibility page; empty when it can, or when the forms are not loaded
+// Status page; empty when it can, or when the forms are not loaded
 // yet. From the menu's thread too.
 [[nodiscard]] std::string RunOrderSourceTrouble();
 

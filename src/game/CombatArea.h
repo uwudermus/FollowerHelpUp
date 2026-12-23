@@ -46,8 +46,8 @@ class TESObjectREFR;
 namespace fhu::game
 {
 
-// Whether areas can be made at all on this runtime: AE, and the vtables
-// found.
+// Whether areas can be made at all on this runtime: AE or 1.5.97, and the
+// vtables found.
 [[nodiscard]] bool CombatAreasAvailable();
 
 // Draw `actor` to within `radius` of `centre`: our area on their combat

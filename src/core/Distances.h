@@ -47,11 +47,12 @@ class Distances
     // follower does. The menu's switch; saved with the distances.
     bool playerHelps{true};
     // Whether the player falls into the engine's bleedout themselves when no
-    // death-alternative mod is there to (core/OwnFall.h). Off unless chosen.
-    bool ownFall{false};
+    // death-alternative mod is there to (core/OwnFall.h). On unless switched
+    // off (off by default until 0.5.0).
+    bool ownFall{true};
     // Whether helper and fallen glow gold while a help up holds (game/Glow.h).
-    // The menu's switch; on unless switched off.
-    bool glow{true};
+    // The menu's switch; off unless switched on (on by default until 0.6.0).
+    bool glow{false};
 
   private:
     std::vector<FollowerDistance> entries_;
@@ -71,9 +72,11 @@ inline constexpr int kRunDistanceSteps = 48;
 // which reads as off.
 [[nodiscard]] int RunDistanceStep(float units);
 [[nodiscard]] float RunDistanceAtStep(int step);
-// How a distance reads on the page: "Off" at nothing, else "1536 (22 m)" --
+// How a distance reads in the log: "Off" at nothing, else "1536 (22 m)" --
 // game units, and metres at 0.0143 m to the unit.
 [[nodiscard]] std::string RunDistanceLabel(float units);
+// How it reads on the page: "Off", else "22 m".
+[[nodiscard]] std::string RunDistanceMetres(float units);
 
 // {"followers":[{"key":"Skyrim.esm-A2C94","name":"Lydia","runDistance":600}]}
 [[nodiscard]] std::string DistancesToJson(const Distances &distances);

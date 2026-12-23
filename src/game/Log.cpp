@@ -7,6 +7,11 @@
 #include <fstream>
 #include <mutex>
 
+// The test mod (testmod/) has a file of its own.
+#ifndef FHU_LOG_FILE
+#define FHU_LOG_FILE "FollowerHelpUp.log"
+#endif
+
 namespace fhu::log
 {
 namespace
@@ -46,7 +51,7 @@ void Init() noexcept
             return;
         const std::scoped_lock lock(g_fileLock);
         // A new file each time the game starts.
-        g_file.open(*folder / "FollowerHelpUp.log", std::ios::out | std::ios::trunc);
+        g_file.open(*folder / FHU_LOG_FILE, std::ios::out | std::ios::trunc);
     }
     catch (...)
     {

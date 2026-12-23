@@ -120,6 +120,7 @@ TEST_CASE("falls: what the menu sets is kept in the balance file and read back")
     menu.ragdoll = false;
     menu.ringSizePercent = 140.0f;
     menu.holdToHelp = false;
+    menu.crawlAway = false;
     menu.dockCorner = 2;
     menu.dockXPercent = 7.0f;
     menu.dockYPercent = 20.0f;

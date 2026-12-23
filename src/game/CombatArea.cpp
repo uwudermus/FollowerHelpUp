@@ -6,6 +6,7 @@
 #include "game/Log.h"
 #include "game/Party.h"
 #include "game/PlayTime.h"
+#include "game/RunMode.h"
 #include "game/Settings.h"
 
 #include <algorithm>
@@ -19,7 +20,8 @@ namespace
 {
 
 // CombatAreaReference, as its constructor lays it out: read on 1.6.1170
-// (44462, field for field, 2026-12-04). The engine's own
+// (44462, field for field, 2026-12-04) and the same on 1.5.97 (43261). The
+// engine's own
 // constructor builds ours (Make); the layout is here to find ours again on
 // a controller's list, to aim it at someone else and to turn it off. The
 // fields the engine updates -- the centre from the reference every
@@ -114,11 +116,12 @@ void ReadOnce()
         log::info("combat areas: not on VR; a follower helps only someone they already stand by");
         return;
     }
-    // The constructor and the controller's add-an-area are read on AE alone
-    // (game/Addresses.h): on SE nothing is made, rather than made by guess.
-    if (!REL::Module::IsAE())
+    // Of SE only 1.5.97 was read (game/Addresses.h): on an older one nothing
+    // is made, rather than made by guess.
+    if (!REL::Module::IsAE() && !ReadHere())
     {
-        log::info("combat areas: not read on SE yet; a follower helps only someone they already stand by");
+        log::info("combat areas: not read on this version of the game; a follower helps only someone they already "
+                  "stand by");
         return;
     }
     g_referenceVtable = REL::Relocation<std::uintptr_t>{RE::VTABLE_CombatAreaReference[0]}.address();
@@ -222,14 +225,15 @@ void Aim(Area &area, RE::TESObjectREFR *centre, float radius)
     area.enabled = true;
 }
 
-// Built by the engine's own constructor (1.6.1170's 44462: this, the
+// Built by the engine's own constructor (44462 on AE, 43261 on SE: this, the
 // controller, the reference it follows, the radius), which counts it into
 // the engine's total of live NiRefObjects, reads the centre and the space
 // off the reference and leaves it valid, enabled, at the default priority
 // 1; then marked ours and raised over a Hold Position. Onto the
 // controller's list as the engine adds a Hold Position area (33259 calls
-// 33280): a plain append and one reference taken. That list holds the one
-// reference to it and frees it with itself: the destructor gives the
+// 33280; on SE 32510 calls 32526, which wants the list, not the
+// controller): a plain append and one reference taken. That list holds the
+// one reference to it and frees it with itself: the destructor gives the
 // memory back to the engine's heap, where RE::malloc took it.
 Area *Make(RE::CombatController *controller, RE::TESObjectREFR *centre, float radius)
 {
@@ -241,9 +245,9 @@ Area *Make(RE::CombatController *controller, RE::TESObjectREFR *centre, float ra
     construct(area, controller, centre, radius);
     area->owner = &g_ours;
     area->priority = kPriority;
-    using AddArea = void(RE::CombatController *, Area *);
+    using AddArea = void(void *, Area *);
     static REL::Relocation<AddArea *> add{addr::kAddCombatArea};
-    add(controller, area);
+    add(REL::Module::IsSE() ? static_cast<void *>(&controller->GetRuntimeData().areas) : controller, area);
     return area;
 }
 

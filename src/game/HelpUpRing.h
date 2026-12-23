@@ -37,9 +37,10 @@ void UpdateHelpUpRing(std::uint32_t targetId, float progress, float perSecond);
 // Whether rings are drawn at all: without them there is nowhere to show a key.
 [[nodiscard]] bool HelpUpRingsDrawn();
 
-// The key to help up with in the middle of a full ring: bright when pressing
-// it will do, dim when the player has to come nearer first; None takes it
-// away. `key` must outlive the ring (core/Keys.h's names do).
+// The key to help up with, over the fallen where the full ring was: bright
+// when pressing it will do, dim when the player has to come nearer first; the
+// ring makes way for it. None takes it away, at once. `key` must outlive the
+// ring (core/Keys.h's names do).
 enum class RingKey
 {
     None,
@@ -48,12 +49,16 @@ enum class RingKey
 };
 void KeyInHelpUpRing(std::uint32_t targetId, RingKey shown, std::string_view key = {});
 
+// The full ring fades out for what comes after it -- the key, the animation --
+// and stays out of sight; `way` false, it comes back.
+void HelpUpRingMakesWay(std::uint32_t targetId, bool way);
+
 // The time stood by them was spent on a raise that did not take: the ring
 // is drawn empty again (it is never drawn going back otherwise).
 void EmptyHelpUpRing(std::uint32_t targetId);
 
 // The fallen stood: the ring closes, stays whole for a moment and goes by
-// itself.
+// itself. One that has made way is not shown again.
 void FinishHelpUpRing(std::uint32_t targetId);
 
 // Ultimo Aliento (game/Falls.h): the ring of a fall, gold or red, with the

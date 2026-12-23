@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 // The player's own fall, for a game with no death-alternative mod: the
 // player goes down into the engine's bleedout as a follower does, followers
 // help them up as they help each other, a fight won while they lie there
@@ -12,7 +13,7 @@ namespace fhu
 // Whether the own fall is on: the menu's switch, no death-alternative mod
 // in the load order (any it knows, supported or not: two writers of one flag
 // fight), no vanilla brawl running (a brawl puts the player down itself),
-// and not in a beast form (a werewolf or a vampire lord has no bleedout).
+// and not in a beast form (a werewolf, a werebear or a vampire lord has no bleedout).
 [[nodiscard]] bool OwnFallOn(bool switchOn, bool defeatMod, bool brawl, bool beast) noexcept;
 
 // How long the player may lie there with no helper by them before they die
@@ -121,6 +122,83 @@ class OwnFallWait
     double lastAt_{0.0};
     bool lastHelped_{false};
     OwnFallDeath death_{OwnFallDeath::None};
+};
+
+// The FHU side of the Revenge and Respawn handshake (RevengeRespawn.esp, the
+// respawn mod whose player script waits to be told). The two talk in
+// two globals of its plugin:
+//   DefeatRevenge_FhuState - FHU writes: 0 nothing, 1 the own fall holds the
+//                            player down, 2 the fall is lost (defeat handed
+//                            over); Revenge and Respawn writes 3 while it holds
+//                            the down itself (its own route, a beast-form fall
+//                            for one) and FHU keeps out until it is back to 0;
+//   DefeatRevenge_FhuTaken - Revenge and Respawn writes: 1 once it has taken
+//                            the defeat.
+// What it decides: when a down is claimed (State 1), when the fall is handed
+// over (State 2), whether Revenge and Respawn took it (Taken 1), when the wait
+// is over with no answer (the fall becomes a death as it was before the
+// pairing) and when everything is quiet again (State 0: the player up again, or
+// a load). No Skyrim.
+enum class RrStep : std::uint8_t
+{
+    None,
+    Claim,        // the own fall has taken a down: write State 1 (and Taken 0)
+    HandOff,      // the fall is lost: write State 2 (and Taken 0); the wait for Taken begins
+    Taken,        // Revenge and Respawn answered Taken 1: it has the defeat
+    KillFallback, // the wait is over with no answer: the fall becomes a death as before
+    Clear,        // the down is over without a defeat (down no longer held), or the player is up: write State 0
+};
+
+class RrHandshake
+{
+  public:
+    // However long Revenge and Respawn has to take the defeat. Its player
+    // script sees State 2 on its next look (0.5 s) and answers Taken 1; the
+    // wait is generous because the VM can hold its stack for seconds (3-8 s
+    // seen on this setup, and it can be held twice over between the look and
+    // the answer) -- an answered fall pays none of it.
+    inline static constexpr double kTakenWaitSeconds = 45.0;
+
+    // Revenge and Respawn is paired (the handshake globals were found at data load).
+    void Paired(bool paired) noexcept
+    {
+        paired_ = paired;
+    }
+    [[nodiscard]] bool Paired() const noexcept
+    {
+        return paired_;
+    }
+
+    // A down is claimed (State 1 written) and neither handed over nor cleared since.
+    [[nodiscard]] bool Claimed() const noexcept
+    {
+        return claimed_;
+    }
+
+    // Once a frame while the own fall holds the player down: true while it
+    // does (PlayerDownByOwnFall). Claim once for each down; Clear once when a
+    // claimed down ends without being handed over (the player stood up).
+    [[nodiscard]] RrStep Down(bool down) noexcept;
+
+    // The fall is lost (the wait is over, or the switch went off while down).
+    // HandOff once per fall; None when not paired or already handed over.
+    [[nodiscard]] RrStep HandOff(double now) noexcept;
+
+    // Once a frame while the defeat is handed over: taken is the Taken global
+    // read (1 = taken). Taken once when it says so, or KillFallback once when
+    // kTakenWaitSeconds has passed without it.
+    [[nodiscard]] RrStep Poll(bool taken, double now) noexcept;
+
+    // The player is up again (or a game is loaded): Clear when a claim or a
+    // handoff was still on record, otherwise None. Forgets the fall.
+    [[nodiscard]] RrStep Up() noexcept;
+
+  private:
+    bool paired_{false};
+    bool claimed_{false}; // State 1 written for this down and no HandOff yet
+    bool handed_{false};  // State 2 written, the answer not yet in
+    bool settled_{false}; // Taken seen, or the kill fallback taken
+    double handedAt_{0.0};
 };
 
 } // namespace fhu

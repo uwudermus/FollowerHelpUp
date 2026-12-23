@@ -7,6 +7,8 @@
 #include "game/Settings.h"
 
 #include <algorithm>
+#include <mutex>
+#include <optional>
 #include <cmath>
 #include <random>
 #include <string>
@@ -45,6 +47,77 @@ struct Taken
 std::vector<Taken> g_taken;
 
 Wounds g_wounds;
+
+// Ultimo Aliento: one kneeling and not helped drags themself toward the
+// player and away from the foes. The look decides where to; each frame the
+// character controller is pushed that way, so that walls and slopes hold
+// as for one walking. Its own lock: the frame comes without the state lock.
+struct Crawl
+{
+    RE::ActorHandle actor;
+    float dx{0.0f}, dy{0.0f}; // a unit vector on the ground
+};
+std::mutex g_crawlLock;
+std::vector<Crawl> g_crawls;
+constexpr float kCrawlSpeed = 55.0f;   // game units a second: a slow drag
+constexpr float kCrawlNear = 220.0f;   // by the player this near, they stay
+constexpr float kFoesWithin = 1400.0f;
+
+// Where one kneeling should drag themself: toward the player, pushed away
+// from the foes near them. Nothing when there is nowhere to go.
+std::optional<std::pair<float, float>> CrawlWay(RE::Actor *actor)
+{
+    auto *player = RE::PlayerCharacter::GetSingleton();
+    if (!player)
+        return std::nullopt;
+    const RE::NiPoint3 at = actor->GetPosition();
+    const RE::NiPoint3 me = player->GetPosition();
+    float tx = me.x - at.x, ty = me.y - at.y;
+    const float toMe = std::sqrt(tx * tx + ty * ty);
+    float x = 0.0f, y = 0.0f;
+    if (toMe > kCrawlNear)
+        x = tx / toMe, y = ty / toMe;
+    bool foes = false;
+    if (auto *lists = RE::ProcessLists::GetSingleton())
+        lists->ForEachHighActor([&](RE::Actor *other) {
+            if (!other || other == actor || other->IsDead() || !other->IsInCombat() || !other->IsHostileToActor(player))
+                return RE::BSContainer::ForEachResult::kContinue;
+            const RE::NiPoint3 o = other->GetPosition();
+            const float ox = at.x - o.x, oy = at.y - o.y, d = std::sqrt(ox * ox + oy * oy);
+            if (d > 1.0f && d < kFoesWithin)
+            {
+                // The nearer, the harder away.
+                const float push = 1.6f * (1.0f - d / kFoesWithin);
+                x += ox / d * push, y += oy / d * push;
+                foes = true;
+            }
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+    // With no foe about, only far from the player is there reason to drag.
+    if (!foes && toMe <= kCrawlNear * 2.0f)
+        return std::nullopt;
+    const float len = std::sqrt(x * x + y * y);
+    if (len < 0.15f)
+        return std::nullopt;
+    return std::pair{x / len, y / len};
+}
+
+void SetCrawls(std::vector<Crawl> crawls)
+{
+    std::vector<Crawl> stopped;
+    {
+        std::lock_guard lock(g_crawlLock);
+        // Those who no longer crawl are stopped where they are.
+        for (const Crawl &old : g_crawls)
+            if (std::ranges::none_of(crawls, [&](const Crawl &c) { return c.actor == old.actor; }))
+                stopped.push_back(old);
+        g_crawls = std::move(crawls);
+    }
+    for (const Crawl &one : stopped)
+        if (const auto actor = one.actor.get())
+            if (auto *body = actor->GetCharController())
+                body->SetLinearVelocityImpl(RE::hkVector4{0.0f, 0.0f, 0.0f, 0.0f});
+}
 // The first look at a game just loaded: whoever is down fell before it, and
 // neither pays nor is rolled for again.
 bool g_firstLook = true;
@@ -328,6 +401,16 @@ void StepFalls(const FallsLook &look, const std::vector<RE::Actor *> &followers)
             TakeHealth(actor, who.key);
     }
     g_firstLook = false;
+    // Who drags themself, and where: gold, here, not helped, a way to go.
+    std::vector<Crawl> crawls;
+    if (CurrentSettings().crawlAway)
+        for (const Fall &fall : g_falls)
+            if (const auto actor = fall.actor.get(); actor && !actor->IsDead() && actor->Is3DLoaded() &&
+                fall.clock.stage == FallStage::Gold && !fall.stood && fall.killedAt < 0.0 &&
+                !look.attended(fall.id) && !Helping(fall.id))
+                if (const auto way = CrawlWay(actor.get()))
+                    crawls.push_back({fall.actor, way->first, way->second});
+    SetCrawls(std::move(crawls));
     // Stepped first and taken off after: a raise looks into the list.
     std::vector<std::uint32_t> over;
     for (Fall &fall : g_falls)
@@ -384,6 +467,7 @@ bool FallsBusy()
 
 void FallsBeforeSave()
 {
+    SetCrawls({});
     // The health first, while they are still held down: given back to one let
     // go already, it could stand them up.
     GiveAllHealthBack();
@@ -391,8 +475,32 @@ void FallsBeforeSave()
         Release(fall, fall.actor.get().get());
 }
 
+void CrawlFrame()
+{
+    std::lock_guard lock(g_crawlLock);
+    for (const Crawl &one : g_crawls)
+    {
+        const auto actor = one.actor.get();
+        auto *body = actor ? actor->GetCharController() : nullptr;
+        if (!body || actor->IsDead())
+            continue;
+        // Facing the way, and moving at a drag; the fall of gravity is the game's.
+        actor->SetHeading(std::atan2(one.dx, one.dy));
+        RE::hkVector4 now;
+        body->GetLinearVelocityImpl(now);
+        alignas(16) float parts[4];
+        _mm_store_ps(parts, now.quad);
+        const float up = parts[2];
+        // Havok's units are the game's / 69.99.
+        constexpr float kHavok = 1.0f / 69.99f;
+        body->SetLinearVelocityImpl(
+            RE::hkVector4{one.dx * kCrawlSpeed * kHavok, one.dy * kCrawlSpeed * kHavok, up, 0.0f});
+    }
+}
+
 void ResetFalls()
 {
+    SetCrawls({});
     g_falls.clear();
     g_taken.clear();
     g_wounds.Clear();

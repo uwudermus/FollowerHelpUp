@@ -5,6 +5,8 @@
 #include "game/Acheron.h"
 #include "game/HelpUp.h"
 #include "game/Log.h"
+#include "game/Outcomes.h"
+#include "game/Partners.h"
 #include "game/Party.h"
 #include "game/PlayTime.h"
 #include "game/Settings.h"
@@ -76,6 +78,8 @@ class BleedoutSink final : public RE::BSTEventSink<RE::TESEnterBleedoutEvent>
             {
                 if (actor->IsPlayerRef())
                     log::debug("player: the engine says the player went into bleedout");
+                // A new fall: one a mod took before is over (game/Outcomes.h).
+                HearBleedout(actor->GetFormID());
                 Rouse();
             }
         return RE::BSEventNotifyControl::kContinue;
@@ -198,6 +202,7 @@ void Pace()
         tasks->AddTask([] {
             g_lookWaiting.clear();
             Look();
+            FlushPartnerEvents(); // no lock held here
         });
     }
 }

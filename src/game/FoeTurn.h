@@ -23,10 +23,9 @@ class PlayerCharacter;
 namespace fhu::game
 {
 
-// While `fallen` is down: No AI Acquire on them, and for the player the
-// engine's own "not pushable" on their character controller. Asked again each
-// frame or look. Both are in memory alone; both off again by LetFallenGo,
-// when they are up, before a save and before a load.
+// While `fallen` is down: No AI Acquire on them. Asked again each frame or
+// look. In memory alone; off again by LetFallenGo, when they are up, before a
+// save and before a load.
 void KeepFallen(RE::Actor *fallen);
 // Those kept who are not in `stillDown` any more are let go.
 void LetRaisedGo(const std::vector<RE::Actor *> &stillDown);

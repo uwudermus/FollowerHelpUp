@@ -22,6 +22,10 @@
 .PARAMETER Clean
     Throw build\<preset> away first and build from nothing.
 
+.PARAMETER TestDefeat
+    Build the test mod of the API too (testmod\, FHUTestDefeat.dll); with
+    -Preset plugin. Without the switch it is left out.
+
 .EXAMPLE
     .\tools\build.ps1 -Preset plugin -Test
 #>
@@ -29,6 +33,7 @@ param(
     [ValidateSet('plugin', 'tests')]
     [string] $Preset = 'plugin',
     [switch] $Test,
+    [switch] $TestDefeat,
     [switch] $Clean
 )
 
@@ -96,7 +101,7 @@ if ($Clean -and (Test-Path $buildFolder)) {
 
 Push-Location $root
 try {
-    Invoke-Step 'configure' { cmake --preset $Preset }
+    Invoke-Step 'configure' { cmake --preset $Preset "-DFHU_TEST_DEFEAT=$($TestDefeat.IsPresent)" }
     Invoke-Step 'build' { cmake --build $buildFolder }
     if ($Test) {
         Invoke-Step 'tests' { ctest --test-dir $buildFolder --output-on-failure }

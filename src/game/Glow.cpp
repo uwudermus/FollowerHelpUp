@@ -16,7 +16,9 @@ namespace
 
 // The gold of a help up: put on for this long, and normally let fade long
 // before -- the length is only there so that one lost track of ends itself.
-constexpr float kHoldSeconds = 8.0f;
+// Past the longest hold the menu allows (10 s): it was 8 until 2026-12-21,
+// and with a hold over about 7.4 s the gold went out before the ring was full.
+constexpr float kHoldSeconds = 12.0f;
 // How long the gold takes to come on and to fade.
 constexpr float kHoldFadeIn = 0.4f;
 constexpr float kHoldFadeOut = 0.6f;
@@ -237,7 +239,9 @@ void KeepHoldGlow(HoldGlow &glow, RE::Actor *actor, bool on, double now)
             log::info("glow: gold on {} let go at age {:.2f} s (lifetime {:.2f} -> {:.2f}){}", NameAndId(actor), cutAge,
                       cutLifetime, cutAge + kHoldFadeOut, cut > 1 ? fmt::format(", and {} more", cut - 1) : "");
         if (glow.startedAt >= 0.0 && cut == 0 && actor)
-            log::warn("glow: gold on {} to let go, and none of it found among the game's effects", NameAndId(actor));
+            // Harmless: gone by its own end, or cut a moment ago by another
+            // attempt for the same fallen. Not for a player's eyes.
+            log::debug("glow: gold on {} to let go, and none of it found among the game's effects", NameAndId(actor));
         if (cut != 0 && actor)
             g_letGo.push_back({actor->GetHandle(), now});
         glow.startedAt = -1.0;

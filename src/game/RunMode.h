@@ -15,7 +15,7 @@ namespace fhu::game
 
 enum class RunMode : std::uint8_t
 {
-    StopCombat = 1,   // as 0.4.0: the area, and the order out of combat where it sticks; any game version but 1.6.1170
+    StopCombat = 1,   // as 0.4.0: the area, and the order out of combat where it sticks; any AE version not read (ReadHere)
     IgnoreCombat = 2, // another mod holds their combat style: none of ours; the order, in combat, their combat AI muted
     RunnerStyle = 3   // everybody else: our combat area, with a combat style that runs
 };
@@ -29,8 +29,8 @@ enum class RunMode : std::uint8_t
 RunMode ChooseRunMode(RE::Actor *helper);
 [[nodiscard]] RunMode RunModeOf(const RE::Actor *helper);
 [[nodiscard]] std::string_view ToString(RunMode mode);
-// Whether this is the one version of the game the engine's calls and fields
-// used here were read on (1.6.1170).
+// Whether this is a version of the game the engine's calls and fields used
+// here were read on: 1.7.104, 1.6.1170 or 1.5.97.
 [[nodiscard]] bool ReadHere();
 
 // Under the order. Whether the helper's combat AI runs although they are told to

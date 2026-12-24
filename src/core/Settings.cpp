@@ -265,7 +265,7 @@ constexpr Entry kEntries[] = {
     {"Balance", "CrawlAway",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.crawlAway, v, why); },
      [](const Settings &s) { return std::string{s.crawlAway ? "true" : "false"}; }},
-    {"Balance", "HoldToHelp",
+    {"Balance", "HoldKeyToHelp",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.holdToHelp, v, why); },
      [](const Settings &s) { return std::string{s.holdToHelp ? "true" : "false"}; }},
     {"Balance", "DockCorner",

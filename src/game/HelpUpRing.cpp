@@ -2,6 +2,8 @@
 #include "game/HelpUpRing.h"
 
 #include "core/RingFire.h"
+
+#include <chrono>
 #include "core/RingLook.h"
 
 #include "game/Log.h"
@@ -88,6 +90,8 @@ struct Ring
 
 // The corner (the menu's): which, how far from the edges, how large.
 std::atomic<int> g_dockCorner{1};
+// The key is held the whole time (the menu), or pressed once the ring is full.
+std::atomic<bool> g_holdKey{false};
 std::atomic<float> g_dockX{0.03f}, g_dockY{0.12f}, g_dockSize{0.7f};
 
 // core/RingLook.h's canvas on ImGui's draw list.
@@ -302,7 +306,12 @@ void __stdcall Render()
         return;
     const Im::ImGuiIO *io = Im::GetIO();
     const Im::ImVec2 display = io->DisplaySize;
-    const float dt = std::isfinite(io->DeltaTime) ? std::clamp(io->DeltaTime, 0.0f, 0.1f) : 0.0f;
+    // The time between two frames by the clock, not by the framework, whose
+    // own delta can stand still while the game runs.
+    static auto last = std::chrono::steady_clock::now();
+    const auto clock = std::chrono::steady_clock::now();
+    const float dt = std::clamp(std::chrono::duration<float>(clock - last).count(), 0.0f, 0.1f);
+    last = clock;
     const float scale = std::clamp(display.y / 1080.0f, 0.65f, 2.5f) * g_size.load();
     Im::ImDrawList *draw = Im::GetForegroundDrawList();
 
@@ -433,7 +442,7 @@ void __stdcall Render()
             if (ring.key != RingKey::None && !ring.keyName.empty() && own > 0.0f)
             {
                 ring.keyLit += ((ring.key == RingKey::Bright ? 1.0f : 0.0f) - ring.keyLit) * (std::min)(1.0f, dt * 12.0f);
-                const std::string text = "Mantén " + std::string{ring.keyName};
+                const std::string text = (g_holdKey.load() ? "Mantén " : "Pulsa ") + std::string{ring.keyName};
                 const float by = 15.0f * radius / 34.0f / own;
                 const Im::ImVec2 size = Im::CalcTextSize(text.c_str());
                 const Im::ImVec2 at{centre.x - size.x * by * 0.5f, centre.y + radius * 1.62f};
@@ -633,6 +642,11 @@ void SetHelpUpRingDock(int corner, float x, float y, float size)
     g_dockX.store(std::clamp(x, 0.0f, 0.4f));
     g_dockY.store(std::clamp(y, 0.0f, 0.6f));
     g_dockSize.store(std::clamp(size, 0.4f, 1.5f));
+}
+
+void SetHelpUpRingHold(bool hold)
+{
+    g_holdKey.store(hold);
 }
 
 void SetHelpUpRingSize(float size)

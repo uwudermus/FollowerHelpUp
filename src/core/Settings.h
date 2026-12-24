@@ -81,7 +81,7 @@ struct Settings
     float faintPercent3{65.0f};   // with three or more
     bool followersDie{true};      // false: a red one lies there until the fight is over
     bool crawlAway{true};            // gold: on the knees toward the player, away from foes; stops when helped
-    bool holdToHelp{true};          // the player helps by holding the key the whole time, as in Left 4 Dead
+    bool holdToHelp{false};         // the player helps by holding the key the whole time, as in Left 4 Dead
     int dockCorner{1};              // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     float dockXPercent{3.0f};       // 0 to 40: from the side of the screen
     float dockYPercent{12.0f};      // 0 to 60: from the top or the bottom

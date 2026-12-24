@@ -147,7 +147,7 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse)
     SKSE::Init(skse, {.log = false});
 
     fhu::log::info("{} {} loaded (game {})", fhu::kModName, fhu::Version(), skse->RuntimeVersion().string("."));
-    fhu::log::info("with Ultimo Aliento 0.4: two stages of a fall, wounds, fire rings");
+    fhu::log::info("with Ultimo Aliento 0.5: two stages of a fall, wounds, fire rings");
     fhu::game::LoadSettings();
 
     // The run distances live in the co-save: SKSE is told now, before any

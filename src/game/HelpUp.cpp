@@ -53,6 +53,7 @@ void TakeBalance()
     g_style = StyleOf(settings);
     SetPairsWanted(settings.animations);
     SetHelpUpRingSize(settings.ringSizePercent / 100.0f);
+    SetHelpUpRingHold(settings.holdToHelp);
     SetHelpUpRingDock(settings.dockCorner, settings.dockXPercent / 100.0f, settings.dockYPercent / 100.0f,
                       settings.dockSizePercent / 100.0f);
     SetHelpKeys(settings.helpKey, settings.helpButton);

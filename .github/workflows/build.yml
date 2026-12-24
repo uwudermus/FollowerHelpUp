@@ -3,7 +3,7 @@ on:
   push:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-2022
@@ -32,3 +32,12 @@ jobs:
           name: UltimoAliento-0.4
           path: build/package
           if-no-files-found: error
+      - name: Publicar descarga directa
+        if: github.ref == 'refs/heads/ultimo-aliento'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path build/package/* -DestinationPath UltimoAliento-0.4.zip -Force
+          gh release delete v0.4 --yes --cleanup-tag 2>$null
+          gh release create v0.4 UltimoAliento-0.4.zip --target $env:GITHUB_SHA --title "Ultimo Aliento 0.4" --notes "Instalar con Vortex. Reemplaza a Follower Help Up."

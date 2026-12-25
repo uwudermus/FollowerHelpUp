@@ -9,6 +9,7 @@
 #include "game/CombatArea.h"
 #include "game/DownCamera.h"
 #include "game/Falls.h"
+#include "game/PlayerFall.h"
 #include "game/FoeTurn.h"
 #include "game/Glow.h"
 #include "game/HelpKey.h"
@@ -50,6 +51,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         fhu::game::InstallPlayerDown();
         fhu::game::InstallPartners(); // before the own fall, which makes way for them
         fhu::game::InstallOwnFall();
+        fhu::game::InstallPlayerFall();
         fhu::game::InstallDownCamera();
         fhu::game::InstallPairCamera();
         break;
@@ -64,6 +66,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
     {
         const auto lock = fhu::game::LockState();
         fhu::game::FallsBeforeSave();
+        fhu::game::PlayerFallBeforeSave();
         fhu::game::OrphanAllAreas();
         // No order of ours in a save: the next look gives it back.
         fhu::game::EndAllRunOrders("a save");
@@ -147,7 +150,7 @@ SKSEPluginLoad(const SKSE::LoadInterface *skse)
     SKSE::Init(skse, {.log = false});
 
     fhu::log::info("{} {} loaded (game {})", fhu::kModName, fhu::Version(), skse->RuntimeVersion().string("."));
-    fhu::log::info("with Ultimo Aliento 0.5: two stages of a fall, wounds, fire rings");
+    fhu::log::info("with Ultimo Aliento 0.6: two stages of a fall, wounds, fire rings");
     fhu::game::LoadSettings();
 
     // The run distances live in the co-save: SKSE is told now, before any

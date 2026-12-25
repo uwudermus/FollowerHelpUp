@@ -70,7 +70,7 @@ struct Settings
     // Ultimo Aliento (core/Falls.h): the two stages of a follower's fall.
     bool downStages{true};
     double goldSeconds{30.0};     // 5 to 180: kneeling with nobody by them, then red
-    double redSeconds{60.0};      // 10 to 300: unconscious with nobody by them, then dead
+    double redSeconds{40.0};      // 10 to 300: unconscious with nobody by them, then dead
     double redHoldSeconds{10.0};  // 0.5 to 30: time by one unconscious
     float woundHealth{25.0f};     // 0 to 200: maximum health each fall takes
     bool woundIsPercent{false};   // the same in percent instead of points
@@ -80,6 +80,12 @@ struct Settings
     float faintPercent2{45.0f};   // with two,
     float faintPercent3{65.0f};   // with three or more
     bool followersDie{true};      // false: a red one lies there until the fight is over
+    double goldHoldSeconds{10.0};   // 0.5 to 30: time by one kneeling to stand them
+    float downHealthPercent{30.0f}; // 1 to 100: health one kneels with; struck to nothing, red
+    bool playerFall{true};          // the player falls too (in place of Player Self Revive)
+    bool selfRevive{true};          // kneeling (gold), the player may stand themself
+    double selfReviveSeconds{10.0}; // 0.5 to 60: holding the key that long
+    float selfReviveHealthPercent{30.0f}; // 5 to 100: health they stand with
     bool crawlAway{true};            // gold: on the knees toward the player, away from foes; stops when helped
     bool holdToHelp{false};         // the player helps by holding the key the whole time, as in Left 4 Dead
     int dockCorner{1};              // 0 top left, 1 top right, 2 bottom left, 3 bottom right

@@ -8,6 +8,7 @@
 #include "game/CombatArea.h"
 #include "game/FallenHold.h"
 #include "game/Falls.h"
+#include "game/PlayerFall.h"
 #include "game/FoeTurn.h"
 #include "game/Glow.h"
 #include "game/HandLoad.h"
@@ -80,7 +81,13 @@ constexpr double kFightOverAfter = 5.0;
 HelpUpStyle StyleFor(std::uint32_t targetId)
 {
     HelpUpStyle style = g_style;
-    if (Unconscious(targetId))
+    const bool player = targetId == 0x14;
+    if ((player && PlayerDownByUs() && !PlayerUnconscious()) || (InFall(targetId) && !Unconscious(targetId)))
+    {
+        style.holdSeconds = CurrentSettings().goldHoldSeconds;
+        style.maxSeconds = (std::max)(style.maxSeconds, 3.0 * style.holdSeconds);
+    }
+    if (Unconscious(targetId) || (player && PlayerUnconscious()))
     {
         style.holdSeconds = CurrentSettings().redHoldSeconds;
         style.maxSeconds = (std::max)(style.maxSeconds, 3.0 * style.holdSeconds);
@@ -310,8 +317,11 @@ Stat ReadStat(RE::Actor *actor, RE::ActorValue av)
 // animation of its own (game/FallenHold.h).
 bool BleedingOut(RE::Actor *actor)
 {
-    // Unconscious by us: down whatever the engine calls it (game/Falls.h).
+    // Unconscious by us: down whatever the engine calls it (game/Falls.h),
+    // and the player on their knees by our own fall (game/PlayerFall.h).
     if (actor && Unconscious(actor->GetFormID()))
+        return true;
+    if (actor && actor->IsPlayerRef() && PlayerDownByUs())
         return true;
     return HoldOf(actor) != Hold::None;
 }
@@ -726,6 +736,13 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
     paid.healthMax = health.max;
     paid.threshold = ThresholdOf(target);
     paid.hold = HoldOf(target); // before health changes it
+    if (target->IsPlayerRef() && PlayerDownByUs())
+    {
+        paid.hold = Hold::None;
+        paid.health = g_style.raiseHealth * health.max;
+        paid.stood = StandPlayerUp(g_style.raiseHealth);
+    }
+    else
     if (paid.hold == Hold::DeathAlternative || paid.hold == Hold::Partner)
     {
         // The mod that has them down stands them up when it hears it, a moment
@@ -1070,7 +1087,7 @@ bool KeyShown()
 bool WaitsForPair(RE::Actor *fallen, RE::Actor *helper)
 {
     // The clips are for one kneeling.
-    if (fallen && Unconscious(fallen->GetFormID()))
+    if (fallen && (Unconscious(fallen->GetFormID()) || (fallen->IsPlayerRef() && PlayerUnconscious())))
         return false;
     const bool player = helper && helper->IsPlayerRef();
     if (player && (!HelpUpRingsDrawn() || (PlayerTakenUp(helper) && !InOurPair(helper->GetFormID()))))
@@ -1899,6 +1916,7 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         return paid.stood;
     };
     StepFalls(falls, followers);
+    StepPlayerFall(now, followers, HelpedNow(0x14));
     // The player's own fall (game/OwnFall.h): its wait, and a fight won
     // while they lay there stands them up as a helper would, unpaid.
     // A follower's healing spell on the player down by the own fall: the
@@ -1976,7 +1994,8 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         return HelperBy(id) ? HelpState::By : BeingHelped(id) ? HelpState::OnTheWay : HelpState::Nobody;
     });
     return anyoneDown || AnyPartnerFall() || !g_attempts.empty() || !g_rests.empty() || !g_raised.empty() ||
-           !KeptNow().empty() || RunOrderCount() > 0 || KeepingFallen() || OutcomesPending() || FallsBusy();
+           !KeptNow().empty() || RunOrderCount() > 0 || KeepingFallen() || OutcomesPending() || FallsBusy() ||
+           PlayerDownByUs();
 }
 
 void EndAllHelpUps(const char *why)

@@ -262,6 +262,32 @@ constexpr Entry kEntries[] = {
          return Held(s.faintPercent3, v, 0.0, 100.0, why, n, "Faint3Percent");
      },
      [](const Settings &s) { return Said(s.faintPercent3); }},
+    {"Balance", "GoldHoldSeconds",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.goldHoldSeconds, v, 0.5, 30.0, why, n, "GoldHoldSeconds");
+     },
+     [](const Settings &s) { return Said(s.goldHoldSeconds); }},
+    {"Balance", "DownHealthPercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.downHealthPercent, v, 1.0, 100.0, why, n, "DownHealthPercent");
+     },
+     [](const Settings &s) { return Said(s.downHealthPercent); }},
+    {"Balance", "PlayerFall",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.playerFall, v, why); },
+     [](const Settings &s) { return std::string{s.playerFall ? "true" : "false"}; }},
+    {"Balance", "SelfRevive",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.selfRevive, v, why); },
+     [](const Settings &s) { return std::string{s.selfRevive ? "true" : "false"}; }},
+    {"Balance", "SelfReviveSeconds",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.selfReviveSeconds, v, 0.5, 60.0, why, n, "SelfReviveSeconds");
+     },
+     [](const Settings &s) { return Said(s.selfReviveSeconds); }},
+    {"Balance", "SelfReviveHealthPercent",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.selfReviveHealthPercent, v, 5.0, 100.0, why, n, "SelfReviveHealthPercent");
+     },
+     [](const Settings &s) { return Said(s.selfReviveHealthPercent); }},
     {"Balance", "CrawlAway",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.crawlAway, v, why); },
      [](const Settings &s) { return std::string{s.crawlAway ? "true" : "false"}; }},
@@ -447,6 +473,13 @@ void CopyStages(Settings &to, const Settings &from) noexcept
     to.ringSizePercent = from.ringSizePercent;
     to.holdToHelp = from.holdToHelp;
     to.crawlAway = from.crawlAway;
+    to.goldHoldSeconds = from.goldHoldSeconds;
+    to.downHealthPercent = from.downHealthPercent;
+    to.playerFall = from.playerFall;
+    to.selfRevive = from.selfRevive;
+    to.selfReviveSeconds = from.selfReviveSeconds;
+    to.selfReviveHealthPercent = from.selfReviveHealthPercent;
+
     to.dockCorner = from.dockCorner;
     to.dockXPercent = from.dockXPercent;
     to.dockYPercent = from.dockYPercent;

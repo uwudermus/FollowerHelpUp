@@ -1,4 +1,6 @@
 #include "game/OwnFall.h"
+#include "game/PlayerFall.h"
+#include "game/Settings.h"
 
 #include "core/Distances.h"
 #include "core/OwnFall.h"
@@ -179,6 +181,10 @@ std::atomic<bool> g_freshFall{false};
 
 bool SwitchOn()
 {
+    // Ultimo Aliento's own player fall takes the place of this one.
+    const Settings &settings = CurrentSettings();
+    if (settings.downStages && settings.playerFall && !OtherPlayerFall())
+        return false;
     return g_switch.load();
 }
 

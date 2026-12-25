@@ -5,7 +5,7 @@
 
 using namespace fhu;
 
-TEST_CASE("falls: gold turns red after 30 s alone, red ends after 60 s more")
+TEST_CASE("falls: gold turns red after 30 s alone, red ends after 40 s more")
 {
     const Settings s;
     FallClock c = BeginFall(FallStage::Gold, s);
@@ -13,8 +13,8 @@ TEST_CASE("falls: gold turns red after 30 s alone, red ends after 60 s more")
         REQUIRE(StepFall(c, 0.5, false, s) == FallEvent::None);
     REQUIRE(StepFall(c, 0.5, false, s) == FallEvent::TurnedRed);
     REQUIRE(c.stage == FallStage::Red);
-    REQUIRE(c.left == 60.0);
-    for (int i = 0; i < 119; ++i)
+    REQUIRE(c.left == 40.0);
+    for (int i = 0; i < 79; ++i)
         REQUIRE(StepFall(c, 0.5, false, s) == FallEvent::None);
     REQUIRE(StepFall(c, 0.5, false, s) == FallEvent::Expired);
 }
@@ -26,7 +26,7 @@ TEST_CASE("falls: the clock waits while somebody is by them")
     (void)StepFall(c, 10.0, false, s);
     for (int i = 0; i < 1000; ++i)
         REQUIRE(StepFall(c, 0.5, true, s) == FallEvent::None);
-    REQUIRE(c.left == 50.0);
+    REQUIRE(c.left == 30.0);
 }
 
 TEST_CASE("falls: a shorter time set in the menu counts at once")
@@ -121,6 +121,12 @@ TEST_CASE("falls: what the menu sets is kept in the balance file and read back")
     menu.ringSizePercent = 140.0f;
     menu.holdToHelp = false;
     menu.crawlAway = false;
+    menu.goldHoldSeconds = 4.0;
+    menu.downHealthPercent = 55.0f;
+    menu.playerFall = false;
+    menu.selfRevive = false;
+    menu.selfReviveSeconds = 6.0;
+    menu.selfReviveHealthPercent = 40.0f;
     menu.dockCorner = 2;
     menu.dockXPercent = 7.0f;
     menu.dockYPercent = 20.0f;

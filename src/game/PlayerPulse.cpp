@@ -5,6 +5,7 @@
 #include "game/HandLoad.h"
 #include "game/HelpUp.h"
 #include "game/Falls.h"
+#include "game/PlayerFall.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/OwnFall.h"
@@ -35,6 +36,7 @@ struct PlayerUpdate
         ProjectHelpUpRings();
         // Ultimo Aliento: one kneeling drags themself on (game/Falls.h).
         CrawlFrame();
+        PlayerFallFrame(delta);
         KeepOwnFallFlag();
         // The fall's fight from its first frame (game/HelpUp.h).
         NoteFallFrame();

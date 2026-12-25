@@ -268,6 +268,14 @@ void BeginFor(RE::Actor *actor, const Who &who, double now)
     if (!g_firstLook)
         g_wounds.Add(who.key, who.name, GameHours(), settings);
     TakeHealth(actor, who.key);
+    // Down with some health: struck down to nothing again, red.
+    if (auto *owner = actor->AsActorValueOwner(); owner && !g_firstLook)
+    {
+        const float want = FullHealthOf(actor) * settings.downHealthPercent / 100.0f;
+        const float now = owner->GetActorValue(RE::ActorValue::kHealth);
+        if (want > now)
+            owner->RestoreActorValue(RE::ActorValue::kHealth, want - now);
+    }
     fall.lastHealth = HealthOf(actor);
     log::info("fall: {} is down, {} ({} wound(s) before it: {:.0f}% to be red, rolled {:.0f}){}{}", NameAndId(actor),
               red ? "RED" : "gold", wounds, FaintChance(wounds, settings), roll,
@@ -312,6 +320,13 @@ bool StepOne(Fall &fall, const FallsLook &look)
         return true;
     }
 
+    // Struck down to nothing while kneeling: unconscious.
+    if (fall.clock.stage == FallStage::Gold && here && health <= 0.0f && !fall.spared)
+    {
+        fall.clock = BeginFall(FallStage::Red, settings);
+        log::info("fall: {} was struck down again -- RED", NameAndId(actor));
+        Say(fmt::format("{} ha quedado inconsciente", fall.name));
+    }
     const bool attended = look.attended(fall.id);
     fall.calmSince = look.partyFighting ? -1.0 : fall.calmSince < 0.0 ? look.now : fall.calmSince;
     const bool calm = fall.calmSince >= 0.0 && look.now - fall.calmSince >= kCalmFor;

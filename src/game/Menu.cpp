@@ -6,6 +6,7 @@
 #include "core/Presets.h"
 #include "game/DownCamera.h"
 #include "game/Falls.h"
+#include "game/PlayerFall.h"
 #include "game/Glow.h"
 #include "game/HelpUp.h"
 #include "game/HelpUpPair.h"
@@ -439,11 +440,20 @@ void __stdcall RenderFalls()
         page.Section(left, nullptr, "Tiempos");
         done |= SecondsSlider(page, left, "Aro dorado", "Sin ayuda: después cae inconsciente.", b.goldSeconds, 5.0, 180.0, true);
         done |= SecondsSlider(page, left, "Aro rojo", "Inconsciente sin ayuda: después muere.", b.redSeconds, 10.0, 300.0, true);
-        done |= SecondsSlider(page, left, "Levantar a un inconsciente", "Tiempo de ayuda necesario.", b.redHoldSeconds, 0.5, 30.0);
+        done |= SecondsSlider(page, left, "Levantar de rodillas", "Tiempo de ayuda en el aro dorado.", b.goldHoldSeconds, 0.5, 30.0);
+        done |= SecondsSlider(page, left, "Levantar a un inconsciente", "Tiempo de ayuda en el aro rojo.", b.redHoldSeconds, 0.5, 30.0);
+        done |= PercentSlider(page, left, "Vida al caer", "Si vuelve a 0 estando de rodillas, pasa al aro rojo.", b.downHealthPercent, 1, 100);
         sw(left, "Los seguidores pueden morir", "Los esenciales (de misión) nunca mueren.", b.followersDie);
         sw(left, "Caer como un cuerpo", "Apagado: el inconsciente se queda de rodillas.", b.ragdoll);
         sw(left, "Levantar manteniendo la tecla", "Estilo Left 4 Dead: si sueltas, se pausa.", b.holdToHelp);
         sw(left, "Huir de rodillas", "En el aro dorado se arrastra hacia ti, lejos de los enemigos. Se detiene si lo atienden.", b.crawlAway);
+        page.Section(right, nullptr, "Tú");
+        if (OtherPlayerFall())
+            page.Words(right, "Player Self Revive está instalado: desinstálalo para usar nuestra caída del jugador.");
+        sw(right, "El jugador también cae", "Reemplaza a Player Self Revive. Después del aro rojo entra Shadow of Skyrim.", b.playerFall);
+        sw(right, "Levantarse solo (aro dorado)", "Manteniendo la tecla de ayuda. Con el aro rojo hay que esperar a un seguidor.", b.selfRevive);
+        done |= SecondsSlider(page, right, "Tiempo para levantarse solo", "", b.selfReviveSeconds, 0.5, 60.0);
+        done |= PercentSlider(page, right, "Vida al levantarse solo", "", b.selfReviveHealthPercent, 5, 100);
         page.Section(right, nullptr, "Heridas");
         done |= PercentSlider(page, right, b.woundIsPercent ? "Vida máxima por caída (%)" : "Vida máxima por caída",
                               "Se acumula.", b.woundHealth, 0, b.woundIsPercent ? 50 : 200);

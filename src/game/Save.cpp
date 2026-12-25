@@ -3,6 +3,7 @@
 #include "core/SaveData.h"
 #include "game/CombatArea.h"
 #include "game/Falls.h"
+#include "game/PlayerFall.h"
 #include "game/HelpUp.h"
 #include "game/Log.h"
 #include "game/Partners.h"
@@ -103,6 +104,7 @@ void LeaveGame(SKSE::SerializationInterface *)
     ForgetPartners();
     ResetHelpUps();
     ResetFalls();
+    ResetPlayerFall();
     ResetTick();
 }
 

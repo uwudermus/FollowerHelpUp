@@ -178,6 +178,7 @@ if(FHU_PLUGIN)
             src/game/Tick.cpp
             src/game/RunOrder.cpp
             src/game/Falls.cpp
+            src/game/PlayerFall.cpp
             src/game/FoeTurn.cpp
             src/game/RunMode.cpp
     )

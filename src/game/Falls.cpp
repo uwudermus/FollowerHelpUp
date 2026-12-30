@@ -4,6 +4,7 @@
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/Party.h"
+#include "game/PlayerFall.h"
 #include "game/Settings.h"
 
 #include <algorithm>
@@ -29,7 +30,8 @@ struct Fall
     float lastHealth{0.0f};
     bool holds{false};    // the no-recovery flag is ours
     bool limp{false};     // the Paralysis is ours
-    bool stood{false};    // raised: over at the next step, whatever stage it was
+    bool stood{false};
+    int pushedBack{0};    // times put back on their knees after something stood them    // raised: over at the next step, whatever stage it was
     bool spared{false};   // out of time, and may not die
     double killedAt{-1.0};
     double calmSince{-1.0}; // the fight first seen over
@@ -301,6 +303,18 @@ bool StepOne(Fall &fall, const FallsLook &look)
         Kill(fall, actor, look.now);
         return false;
     }
+    // Stood by something else (water, a stagger, another mod): back on the
+    // knees, as long as that cannot kill them -- an essential or protected
+    // one goes into bleedout at no health. Three times, then it is let be.
+    if (!fall.stood && !look.bleeding(actor) && actor->Is3DLoaded() && fall.pushedBack < 3 &&
+        (actor->IsEssential() || actor->IsProtected()))
+        if (auto *owner = actor->AsActorValueOwner())
+        {
+            ++fall.pushedBack;
+            log::info("fall: {} stood up by itself -- put back down ({} of 3)", NameAndId(actor), fall.pushedBack);
+            owner->DamageActorValue(RE::ActorValue::kHealth, owner->GetActorValue(RE::ActorValue::kHealth) + 1.0f);
+            return false;
+        }
     // On their feet: raised, or stood up by something else.
     if (fall.stood || !look.bleeding(actor))
     {
@@ -396,6 +410,18 @@ Wounds &CurrentWounds()
 
 void StepFalls(const FallsLook &look, const std::vector<RE::Actor *> &followers)
 {
+    // Once a game, what the stages are doing and why: the log tells.
+    static int told = -1;
+    const int now = FallsOn() ? 1 : 0;
+    if (now != told)
+    {
+        told = now;
+        const Settings &s = CurrentSettings();
+        log::info("falls: the two stages are {}{}{}", now ? "ON" : "OFF", !s.downStages ? " (switched off in the menu)" : "",
+                  OtherDeathTimer() ? " (Death Timer is loaded)" : "");
+        if (OtherPlayerFall())
+            Say("Último Aliento: desinstala Player Self Revive para usar los aros en tu caída");
+    }
     if (!FallsOn())
     {
         LetEveryoneGo("the stages are off");

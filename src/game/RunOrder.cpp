@@ -1,4 +1,5 @@
 #include "game/RunOrder.h"
+#include "game/PlayerFall.h"
 
 #include "game/Addresses.h"
 #include "game/Log.h"
@@ -406,20 +407,26 @@ bool OrdersHere()
                       "fallen player; a follower helps only someone they already stand by");
             return false;
         }
-        // Shadow of Skyrim's script revives the player once two followers
-        // both read out of combat, and starts their combat again: the order
-        // takes them out of it on purpose. Not with it, then: the combat
-        // area draws them over, as in 0.3.0. Asked of its plugin, not of its
-        // quest (PlayerDown.h).
-        if (ShadowOfSkyrimLoaded())
-        {
-            log::info("order: Shadow of Skyrim is installed -- no order to run to the fallen player (its revive "
-                      "reads the followers' combat); the combat area draws them over");
-            return false;
-        }
         return true;
     }();
-    return here;
+    if (!here)
+        return false;
+    // Shadow of Skyrim's script revives the player once two followers
+    // both read out of combat, and starts their combat again: the order
+    // takes them out of it on purpose. Not with it, then: the combat
+    // area draws them over, as in 0.3.0. Asked of its plugin, not of its
+    // quest (PlayerDown.h). Ultimo Aliento: while the player is down by our
+    // own fall Shadow of Skyrim knows nothing of it, and the order is free.
+    if (ShadowOfSkyrimLoaded() && !PlayerDownByUs())
+    {
+        static bool said = false;
+        if (!said)
+            log::info("order: Shadow of Skyrim is installed -- no order to run to the player it has down (its revive "
+                      "reads the followers' combat); the combat area draws them over");
+        said = true;
+        return false;
+    }
+    return true;
 }
 
 } // namespace

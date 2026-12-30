@@ -1150,7 +1150,11 @@ bool Step(Attempt &attempt, double now)
     // The same by a fallen follower (harness fuzz, 2026-12-17: a helper
     // dropped out of combat while the foes fought on, and the hold was cut as
     // a fight over).
-    seen.helperInCombat = helper && (InFight(helper) || helper->IsPlayerRef() ||
+    // Ultimo Aliento: one of our falls lasts past the fight, and so does
+    // the help to them -- the player above all, who no longer stands up by
+    // themself when it ends.
+    const bool ours = target && (InFall(target->GetFormID()) || (target->IsPlayerRef() && PlayerDownByUs()));
+    seen.helperInCombat = helper && (ours || InFight(helper) || helper->IsPlayerRef() ||
                                      (!attempt.state.walking && target &&
                                       (target->IsInCombat() || FoesFightParty())));
     seen.helperKnocked = Knocked(helper);
@@ -1665,7 +1669,9 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         const Stat stamina = ReadStat(actor, RE::ActorValue::kStamina);
         HelperSeen seen;
         seen.id = id;
-        seen.inCombat = InFight(actor);
+        // Ultimo Aliento: the player down by our fall is not stood up by the
+        // fight's end, so a follower comes to them in a fight or out of one.
+        seen.inCombat = InFight(actor) || PlayerDownByUs();
         // Out of combat, only an order gets them there: without one (another
         // game version, Shadow of Skyrim) they would be begun and let go each look.
         seen.foughtThisFall = g_fightOn && FoughtThisFall(id) && RunOrdersAvailable() && RunOrderOpenTo(id);

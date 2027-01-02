@@ -98,6 +98,7 @@ TEST_CASE("wounds: through a save and back; what cannot be read is carried")
 TEST_CASE("falls: a potion or a spell is told from slow regeneration")
 {
     REQUIRE(WasHealed(-20.0f, 5.0f, 200.0f));
+    REQUIRE_FALSE(WasHealed(-20.0f, -8.0f, 200.0f));
     REQUIRE_FALSE(WasHealed(-20.0f, -18.0f, 200.0f));
     REQUIRE_FALSE(WasHealed(0.0f, 9.0f, 600.0f));
 }
@@ -121,6 +122,7 @@ TEST_CASE("falls: what the menu sets is kept in the balance file and read back")
     menu.ringSizePercent = 140.0f;
     menu.holdToHelp = false;
     menu.crawlAway = false;
+    menu.standAfterFight = true;
     menu.goldHoldSeconds = 4.0;
     menu.downHealthPercent = 55.0f;
     menu.playerFall = false;

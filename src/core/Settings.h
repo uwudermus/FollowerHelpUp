@@ -71,7 +71,7 @@ struct Settings
     bool downStages{true};
     double goldSeconds{30.0};     // 5 to 180: kneeling with nobody by them, then red
     double redSeconds{40.0};      // 10 to 300: unconscious with nobody by them, then dead
-    double redHoldSeconds{10.0};  // 0.5 to 30: time by one unconscious
+    double redHoldSeconds{20.0};  // 0.5 to 30: time by one unconscious
     float woundHealth{25.0f};     // 0 to 200: maximum health each fall takes
     bool woundIsPercent{false};   // the same in percent instead of points
     double woundHours{12.0};      // 1 to 168: hours of the game's time it lasts
@@ -80,7 +80,8 @@ struct Settings
     float faintPercent2{45.0f};   // with two,
     float faintPercent3{65.0f};   // with three or more
     bool followersDie{true};      // false: a red one lies there until the fight is over
-    double goldHoldSeconds{10.0};   // 0.5 to 30: time by one kneeling to stand them
+    double goldHoldSeconds{20.0};
+    bool standAfterFight{false};    // true: a kneeling one stands by themself once the fight is over   // 0.5 to 30: time by one kneeling to stand them
     float downHealthPercent{30.0f}; // 1 to 100: health one kneels with; struck to nothing, red
     bool playerFall{true};          // the player falls too (in place of Player Self Revive)
     bool selfRevive{true};          // kneeling (gold), the player may stand themself

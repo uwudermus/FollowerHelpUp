@@ -57,7 +57,7 @@ bool WasHealed(float before, float now, float maxHealth) noexcept
         return false;
     // Natural regeneration gives under one percent a second, and a look comes
     // twice a second.
-    return now - before >= (std::max)(8.0f, 0.04f * maxHealth);
+    return now - before >= (std::max)(15.0f, 0.10f * maxHealth);
 }
 
 const Wounds::Bearer *Wounds::Find(std::string_view key) const noexcept

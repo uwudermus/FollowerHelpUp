@@ -1,4 +1,5 @@
 #include "game/HelpUpPair.h"
+#include "game/PlayerFall.h"
 
 #include "core/FacePoint.h"
 #include "core/HelpSide.h"
@@ -583,7 +584,9 @@ const char *WhyNoPair(RE::Actor *fallen, RE::Actor *helper, bool cameraToo)
         return "one of them is gone";
     const bool player = fallen->IsPlayerRef();
     const Hold hold = HoldOf(fallen);
-    if (!PairSuits(hold, player, player && PlayerDownByOwnFall()))
+    // Ultimo Aliento's own fall kneels the player as the engine's does.
+    const bool ours = player && PlayerDownByUs() && !PlayerUnconscious();
+    if (!ours && !PairSuits(hold, player, player && PlayerDownByOwnFall()))
         return "not a fall it suits";
     if (PartnerSlow(fallen))
         return "the mod that has them down answered too late the last time";

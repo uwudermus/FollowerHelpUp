@@ -288,6 +288,9 @@ constexpr Entry kEntries[] = {
          return Held(s.selfReviveHealthPercent, v, 5.0, 100.0, why, n, "SelfReviveHealthPercent");
      },
      [](const Settings &s) { return Said(s.selfReviveHealthPercent); }},
+    {"Balance", "StandAfterFight",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.standAfterFight, v, why); },
+     [](const Settings &s) { return std::string{s.standAfterFight ? "true" : "false"}; }},
     {"Balance", "CrawlAway",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) { return Switch(s.crawlAway, v, why); },
      [](const Settings &s) { return std::string{s.crawlAway ? "true" : "false"}; }},
@@ -473,6 +476,7 @@ void CopyStages(Settings &to, const Settings &from) noexcept
     to.ringSizePercent = from.ringSizePercent;
     to.holdToHelp = from.holdToHelp;
     to.crawlAway = from.crawlAway;
+    to.standAfterFight = from.standAfterFight;
     to.goldHoldSeconds = from.goldHoldSeconds;
     to.downHealthPercent = from.downHealthPercent;
     to.playerFall = from.playerFall;

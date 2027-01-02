@@ -129,7 +129,9 @@ void Stand(RE::PlayerCharacter *player, float share, const char *why)
     g_red = false;
     g_self = 0.0f;
     SetHealth(player, share);
-    PlayIdle(player, "BleedoutStop");
+    // Stood by a helper's animation already: nothing more to play.
+    if (!OnFeet(player) && !InHelpersAnimation(player->GetFormID()))
+        PlayIdle(player, "BleedoutStop");
     g_upUntil = Steady() + 3.0;
     WantHelpKey(false);
     FinishHelpUpRing(player->GetFormID());
@@ -298,7 +300,8 @@ void PlayerFallFrame(float delta)
     // Stood by water, a stagger, a fall: on the knees again, once landed.
     g_sinceIdle += delta;
     const auto *state = player->AsActorState();
-    if (!g_limp && g_sinceIdle > 0.5f && OnFeet(player) && !player->IsInMidair() && !(state && state->IsSwimming()))
+    // Not while a helper's animation has them: it is what stands them.
+    if (!g_limp && g_sinceIdle > 0.5f && !InHelpersAnimation(player->GetFormID()) && OnFeet(player) && !player->IsInMidair() && !(state && state->IsSwimming()))
     {
         g_sinceIdle = 0.0f;
         PlayIdle(player, "BleedoutStart");

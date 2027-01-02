@@ -443,6 +443,7 @@ void __stdcall RenderFalls()
         done |= SecondsSlider(page, left, "Levantar de rodillas", "Tiempo de ayuda en el aro dorado.", b.goldHoldSeconds, 0.5, 30.0);
         done |= SecondsSlider(page, left, "Levantar a un inconsciente", "Tiempo de ayuda en el aro rojo.", b.redHoldSeconds, 0.5, 30.0);
         done |= PercentSlider(page, left, "Vida al caer", "Si vuelve a 0 estando de rodillas, pasa al aro rojo.", b.downHealthPercent, 1, 100);
+        sw(left, "Se levantan solos al acabar la pelea", "Apagado: hay que levantarlos aunque no haya enemigos.", b.standAfterFight);
         sw(left, "Los seguidores pueden morir", "Los esenciales (de misión) nunca mueren.", b.followersDie);
         sw(left, "Caer como un cuerpo", "Apagado: el inconsciente se queda de rodillas.", b.ragdoll);
         sw(left, "Levantar manteniendo la tecla", "Estilo Left 4 Dead: si sueltas, se pausa.", b.holdToHelp);

@@ -267,7 +267,8 @@ void ProjectRings()
                 ring.sightIn = 8;
                 bool sure = false;
                 auto *me = RE::PlayerCharacter::GetSingleton();
-                ring.inSight = me && me->HasLineOfSight(target.get(), sure);
+                // The player's own ring: there to be seen whenever on the screen.
+                ring.inSight = target->IsPlayerRef() || (me && me->HasLineOfSight(target.get(), sure));
             }
         }
         if (!camera)
@@ -462,7 +463,7 @@ void __stdcall Render()
             const Im::ImVec2 size = Im::CalcTextSize(text.c_str());
             if (own > 0.0f)
             {
-                const float by = 21.0f * radius / 34.0f / own;
+                const float by = 30.0f * radius / 34.0f / own;
                 Draw::AddText(draw, Im::GetFont(), own * by,
                               Im::ImVec2{centre.x - size.x * by * 0.5f, centre.y - size.y * by * 0.5f},
                               IM_COL32(255, 235, 225, alpha(240.0f)), text.c_str());

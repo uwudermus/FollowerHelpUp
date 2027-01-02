@@ -400,7 +400,13 @@ bool HelpedNow(std::uint32_t targetId)
 }
 
 bool KeyShown();
+bool InOurPair(std::uint32_t id);
 } // namespace
+// A helper's animation has them now (game/PlayerFall.h).
+bool InHelpersAnimation(std::uint32_t id)
+{
+    return InOurPair(id);
+}
 // A helper with them or running to them: the crawl stops for both.
 bool Helping(std::uint32_t id)
 {

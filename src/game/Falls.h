@@ -33,6 +33,9 @@ struct FallsLook
 };
 void StepFalls(const FallsLook &look, const std::vector<RE::Actor *> &followers);
 
+// A helper's animation has them (game/HelpUp.cpp).
+[[nodiscard]] bool InHelpersAnimation(std::uint32_t id);
+
 // Somebody is with them, helping or on the way (game/HelpUp.cpp).
 [[nodiscard]] bool Helping(std::uint32_t id);
 

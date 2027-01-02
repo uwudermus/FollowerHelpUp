@@ -31,7 +31,9 @@ struct Fall
     bool holds{false};    // the no-recovery flag is ours
     bool limp{false};     // the Paralysis is ours
     bool stood{false};
-    int pushedBack{0};    // times put back on their knees after something stood them    // raised: over at the next step, whatever stage it was
+    int pushedBack{0};
+    double began{0.0};
+    float pool{0.0f};     // the health they kneel with, by the damage taken since; none left, red    // times put back on their knees after something stood them    // raised: over at the next step, whatever stage it was
     bool spared{false};   // out of time, and may not die
     double killedAt{-1.0};
     double calmSince{-1.0}; // the fight first seen over
@@ -270,14 +272,10 @@ void BeginFor(RE::Actor *actor, const Who &who, double now)
     if (!g_firstLook)
         g_wounds.Add(who.key, who.name, GameHours(), settings);
     TakeHealth(actor, who.key);
-    // Down with some health: struck down to nothing again, red.
-    if (auto *owner = actor->AsActorValueOwner(); owner && !g_firstLook)
-    {
-        const float want = FullHealthOf(actor) * settings.downHealthPercent / 100.0f;
-        const float now = owner->GetActorValue(RE::ActorValue::kHealth);
-        if (want > now)
-            owner->RestoreActorValue(RE::ActorValue::kHealth, want - now);
-    }
+    // Down with some health of their own, counted by us: the engine's own
+    // stays at nothing, or it would call them up. Struck to nothing, red.
+    fall.pool = FullHealthOf(actor) * settings.downHealthPercent / 100.0f;
+    fall.began = now;
     fall.lastHealth = HealthOf(actor);
     log::info("fall: {} is down, {} ({} wound(s) before it: {:.0f}% to be red, rolled {:.0f}){}{}", NameAndId(actor),
               red ? "RED" : "gold", wounds, FaintChance(wounds, settings), roll,
@@ -307,6 +305,7 @@ bool StepOne(Fall &fall, const FallsLook &look)
     // knees, as long as that cannot kill them -- an essential or protected
     // one goes into bleedout at no health. Three times, then it is let be.
     if (!fall.stood && !look.bleeding(actor) && actor->Is3DLoaded() && fall.pushedBack < 3 &&
+        look.now - fall.began > 1.5 &&
         (actor->IsEssential() || actor->IsProtected()))
         if (auto *owner = actor->AsActorValueOwner())
         {
@@ -326,6 +325,8 @@ bool StepOne(Fall &fall, const FallsLook &look)
     const bool here = actor->Is3DLoaded();
     const float health = HealthOf(actor);
     const bool healed = here && WasHealed(fall.lastHealth, health, FullHealthOf(actor));
+    if (health < fall.lastHealth)
+        fall.pool -= fall.lastHealth - health;
     fall.lastHealth = health;
     if (healed && look.raise(actor))
     {
@@ -335,7 +336,7 @@ bool StepOne(Fall &fall, const FallsLook &look)
     }
 
     // Struck down to nothing while kneeling: unconscious.
-    if (fall.clock.stage == FallStage::Gold && here && health <= 0.0f && !fall.spared)
+    if (fall.clock.stage == FallStage::Gold && here && fall.pool <= 0.0f && !fall.spared)
     {
         fall.clock = BeginFall(FallStage::Red, settings);
         log::info("fall: {} was struck down again -- RED", NameAndId(actor));
@@ -346,7 +347,8 @@ bool StepOne(Fall &fall, const FallsLook &look)
     const bool calm = fall.calmSince >= 0.0 && look.now - fall.calmSince >= kCalmFor;
     // The fight over: a gold one gets up, and so does one who may not die.
     // Whoever may die still needs somebody.
-    if (calm && !attended && (fall.clock.stage == FallStage::Gold || fall.spared || !settings.followersDie) &&
+    if (calm && !attended &&
+        ((settings.standAfterFight && fall.clock.stage == FallStage::Gold) || fall.spared || !settings.followersDie) &&
         look.raise(actor))
     {
         log::info("fall: the fight is over, {} stands", NameAndId(actor));
